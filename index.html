@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#000000">
+    <title>Lights Out</title>
+    <link rel="stylesheet" href="src/style.css">
+  </head>
+  <body>
+    <main class="screen" aria-label="Lights Out">
+      <section class="intro" id="intro">
+        <h1>Lights Out</h1>
+        <p>Headphones on. Press any button.</p>
+      </section>
+
+      <section class="result" id="result" aria-live="off" hidden>
+        <h1 id="result-heading">You stopped 0 of 9</h1>
+        <p>Score <strong id="score">0</strong></p>
+      </section>
+
+      <div class="choices" role="group" aria-label="Choose where the footsteps came from">
+        <button class="choice" type="button" data-side="0" aria-label="Left">
+          <span>LEFT</span><span class="feedback" aria-hidden="true"></span>
+        </button>
+        <button class="choice" type="button" data-side="1" aria-label="Ahead">
+          <span>AHEAD</span><span class="feedback" aria-hidden="true"></span>
+        </button>
+        <button class="choice" type="button" data-side="2" aria-label="Right">
+          <span>RIGHT</span><span class="feedback" aria-hidden="true"></span>
+        </button>
+      </div>
+
+      <p class="visually-hidden" id="announcements" aria-live="assertive" aria-atomic="true">Lights Out. Headphones on. Press any button.</p>
+    </main>
+    <script type="module" src="src/player.js"></script>
+  </body>
+</html>
