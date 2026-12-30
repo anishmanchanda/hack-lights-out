@@ -7,6 +7,12 @@ const VERDICT_WORDS = {
   wrong: 'WRONG SIDE',
   missed: 'TOO LATE',
 };
+const EMPTY_DRAW_STATE = Object.freeze({
+  waitingStartedAt: 0,
+  verdictStartedAt: 0,
+  resultStartedAt: 0,
+  reducedMotion: false,
+});
 
 function initialView(leaderboard = []) {
   return {
@@ -125,10 +131,15 @@ const canvas = typeof document === 'undefined' ? null : document.querySelector('
 if (canvas) {
   const context = canvas.getContext('2d');
   const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('lights-out');
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const VERDICT_MS = 1600;
   const IDLE_MS = 90000;
   const SCORE_STORAGE_KEY = 'lights-out-scores';
+  const drawState = {
+    waitingStartedAt: 0,
+    verdictStartedAt: 0,
+    resultStartedAt: 0,
+    reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  };
   let storage = null;
   try { storage = window.localStorage; } catch {}
   let scores = openScores(storage, () => new Date());
@@ -136,9 +147,6 @@ if (canvas) {
   let verdictTimer = null;
   let idleTimer = null;
   let frameId = null;
-  let verdictStartedAt = 0;
-  let waitingStartedAt = 0;
-  let resultStartedAt = 0;
 
   function fitCanvas() {
     const ratio = window.devicePixelRatio || 1;
@@ -149,13 +157,13 @@ if (canvas) {
 
   function setView(event) {
     view = next(view, event);
-    if (event.type === 'verdict') verdictStartedAt = performance.now();
-    if (event.type === 'waiting') waitingStartedAt = performance.now();
-    if (event.type === 'result') resultStartedAt = performance.now();
+    if (event.type === 'verdict') drawState.verdictStartedAt = performance.now();
+    if (event.type === 'waiting') drawState.waitingStartedAt = performance.now();
+    if (event.type === 'result') drawState.resultStartedAt = performance.now();
     if (event.type === 'phase' && event.phase === 'idle') {
-      verdictStartedAt = 0;
-      waitingStartedAt = 0;
-      resultStartedAt = 0;
+      drawState.verdictStartedAt = 0;
+      drawState.waitingStartedAt = 0;
+      drawState.resultStartedAt = 0;
     }
     paint();
   }
@@ -203,16 +211,16 @@ if (canvas) {
       cancelAnimationFrame(frameId);
       frameId = null;
     }
-    draw(context, view, performance.now(), reducedMotion);
+    draw(context, view, performance.now(), drawState);
     if (shouldAnimate(performance.now())) frameId = requestAnimationFrame(paint);
   }
 
   function shouldAnimate(now) {
-    if (reducedMotion) return false;
+    if (drawState.reducedMotion) return false;
     if (view.screen === 'idle') return true;
-    if (view.screen === 'waiting') return now - waitingStartedAt < 2200;
-    if (view.screen === 'verdict') return now - verdictStartedAt < VERDICT_MS;
-    if (view.screen === 'result') return now - resultStartedAt < 1050;
+    if (view.screen === 'waiting') return now - drawState.waitingStartedAt < 2200;
+    if (view.screen === 'verdict') return now - drawState.verdictStartedAt < VERDICT_MS;
+    if (view.screen === 'result') return now - drawState.resultStartedAt < 1050;
     return false;
   }
 
@@ -233,7 +241,8 @@ if (canvas) {
   fitCanvas();
 }
 
-function draw(ctx, view, now, reducedMotion) {
+export function draw(ctx, view, now, state = EMPTY_DRAW_STATE) {
+  const { reducedMotion } = state;
   const width = 1280;
   const height = 720;
   ctx.setTransform(ctx.canvas.width / width, 0, 0, ctx.canvas.height / height, 0, 0);
@@ -257,16 +266,16 @@ function draw(ctx, view, now, reducedMotion) {
     return;
   }
 
-  drawHud(ctx, view, now, reducedMotion);
+  drawHud(ctx, view, now, state);
   if (view.screen === 'practice') {
     drawCenteredText(ctx, 'Get ready', 340, 64, '#f2f6f7');
   } else if (view.screen === 'waiting') {
-    drawRing(ctx, now, reducedMotion);
+    drawRing(ctx, now, state);
     drawCenteredText(ctx, 'Listening…', 330, 68, '#f2f6f7');
   } else if (view.screen === 'verdict') {
-    drawVerdict(ctx, view, now, reducedMotion);
+    drawVerdict(ctx, view, now, state);
   } else if (view.screen === 'result') {
-    drawResult(ctx, view, now, reducedMotion);
+    drawResult(ctx, view);
   }
   drawFullscreenHint(ctx);
 }
@@ -316,6 +325,7 @@ function pathPoint(side, t) {
 function drawPlayer(ctx, x, y) {
   ctx.save();
   ctx.translate(x, y);
+  ctx.scale(2, 2);
   ctx.fillStyle = '#d7e1e4';
   ctx.strokeStyle = '#d7e1e4';
   ctx.lineWidth = 9;
@@ -353,12 +363,14 @@ function drawPlayer(ctx, x, y) {
   ctx.restore();
 }
 
-function drawFigure(ctx, x, y) {
+function drawFigure(ctx, x, y, progress) {
+  const scale = 1.85 + progress * 1.35;
   ctx.save();
   ctx.translate(x, y);
-  ctx.shadowColor = '#faffc4';
-  ctx.shadowBlur = 26;
-  ctx.fillStyle = '#fff9bd';
+  ctx.scale(scale, scale);
+  ctx.shadowColor = '#fff46b';
+  ctx.shadowBlur = 30;
+  ctx.fillStyle = '#fff36b';
   ctx.beginPath();
   ctx.arc(0, -22, 12, 0, Math.PI * 2);
   ctx.fill();
@@ -383,31 +395,46 @@ function drawFigure(ctx, x, y) {
   ctx.restore();
 }
 
+function drawFootprints(ctx, side, progress) {
+  ctx.save();
+  ctx.fillStyle = 'rgba(255, 244, 126, 0.88)';
+  ctx.shadowColor = '#fff36b';
+  ctx.shadowBlur = 12;
+  for (let t = 0.1; t < progress; t += 0.11) {
+    const [x, y] = pathPoint(side, t);
+    const [nextX, nextY] = pathPoint(side, Math.min(1, t + 0.01));
+    const size = 0.85 + t * 0.65;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(Math.atan2(nextY - y, nextX - x));
+    ctx.scale(size, size);
+    ctx.beginPath();
+    ctx.ellipse(-5, -7, 4, 8, -0.2, 0, Math.PI * 2);
+    ctx.ellipse(5, 7, 4, 8, 0.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
 function drawShield(ctx, side, scale) {
   const [x, y] = pathPoint(side, 0.69);
   ctx.save();
   ctx.translate(x, y - 10);
   ctx.scale(scale, scale);
   ctx.shadowColor = '#5ce7f1';
-  ctx.shadowBlur = 25;
-  ctx.fillStyle = 'rgba(67, 220, 237, 0.26)';
+  ctx.shadowBlur = 35;
   ctx.strokeStyle = '#7cf4f2';
-  ctx.lineWidth = 5;
+  ctx.lineWidth = 16;
+  ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(0, -35);
-  ctx.lineTo(31, -22);
-  ctx.lineTo(25, 10);
-  ctx.lineTo(0, 34);
-  ctx.lineTo(-25, 10);
-  ctx.lineTo(-31, -22);
-  ctx.closePath();
-  ctx.fill();
+  ctx.arc(0, 0, 54, -Math.PI * 0.85, -Math.PI * 0.15);
   ctx.stroke();
   ctx.restore();
 }
 
-function drawRing(ctx, now, reducedMotion) {
-  const progress = reducedMotion ? 1 : Math.min(1, Math.max(0, (now - waitingStartedAt) / 2200));
+function drawRing(ctx, now, state) {
+  const progress = state.reducedMotion ? 1 : Math.min(1, Math.max(0, (now - state.waitingStartedAt) / 2200));
   const radius = 145 - 82 * progress;
   ctx.save();
   ctx.beginPath();
@@ -420,9 +447,9 @@ function drawRing(ctx, now, reducedMotion) {
   ctx.restore();
 }
 
-function drawHud(ctx, view, now, reducedMotion) {
+function drawHud(ctx, view, now, state) {
   const scoreProgress = view.screen === 'result'
-    ? reducedMotion ? 1 : Math.min(1, Math.max(0, (now - resultStartedAt) / 950))
+    ? state.reducedMotion ? 1 : Math.min(1, Math.max(0, (now - state.resultStartedAt) / 950))
     : 1;
   const displayScore = Math.round((view.scoreFrom ?? view.score ?? 0)
     + ((view.score ?? 0) - (view.scoreFrom ?? view.score ?? 0)) * scoreProgress);
@@ -482,16 +509,19 @@ function drawMarks(ctx, marks) {
   }
 }
 
-function drawVerdict(ctx, view, now, reducedMotion) {
-  const raw = reducedMotion ? 1 : Math.min(1, Math.max(0, (now - verdictStartedAt) / 1500));
+function drawVerdict(ctx, view, now, state) {
+  const raw = state.reducedMotion ? 1 : Math.min(1, Math.max(0, (now - state.verdictStartedAt) / 1500));
   const hit = view.verdict === 'hit';
   const progress = hit ? Math.min(raw, 0.58) : raw;
-  if (view.shieldSide !== null) drawShield(ctx, view.shieldSide, reducedMotion ? 1 : Math.min(1, raw * 8));
-  if (view.figureSide !== null) drawFigure(ctx, ...pathPoint(view.figureSide, progress));
-  drawCenteredText(ctx, view.word, 315, 66, view.verdict === 'hit' ? '#8df4bf' : view.verdict === 'wrong' ? '#ff9b8e' : '#f1f3f4');
+  if (view.figureSide !== null) {
+    drawFootprints(ctx, view.figureSide, progress);
+    drawFigure(ctx, ...pathPoint(view.figureSide, progress), progress);
+  }
+  if (view.shieldSide !== null) drawShield(ctx, view.shieldSide, state.reducedMotion ? 1 : Math.min(1, raw * 8));
+  drawCenteredText(ctx, view.word, 315, 96, view.verdict === 'hit' ? '#8df4bf' : view.verdict === 'wrong' ? '#ff9b8e' : '#f1f3f4');
 }
 
-function drawResult(ctx, view, now, reducedMotion) {
+function drawResult(ctx, view) {
   ctx.textAlign = 'center';
   ctx.fillStyle = '#f4f8fa';
   ctx.font = '800 58px system-ui, sans-serif';
