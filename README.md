@@ -29,4 +29,14 @@ Give the player headphones. Open the crowd page in a separate window for the aud
 
 Run the tests with `./test.sh` or `node --test`.
 
-[[RESULTS]]
+## Measured, 30 December 2026
+
+- 500 rounds in a row on a fast clock, on the real player page: all 500 finished, every one started clean, no errors, and memory grew by 6.7%.
+- A program that measures only the left and right difference in the sound picks the right direction 60 times out of 60, in quiet and with noise as loud as the footsteps.
+- A bot that always answers right averages 1,218 points. The best bot that doesn't listen averages 363.
+
+**Not tested yet:** no person has played it, and it hasn't been tried in a loud room, with a gamepad, or running all day in real time.
+
+## AI use
+
+Junie, JetBrains' coding agent, wrote the code in `src/`, the pages and the tests, one task at a time. Claude (Anthropic) chose the idea, wrote the tasks, reviewed every change and tested it. Codex (OpenAI) reviewed the plan. Every prompt, and every fault found in review, is in `docs/junie/`. The spoken voice is synthetic: Kokoro, an open model.
