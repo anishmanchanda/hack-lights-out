@@ -12,7 +12,7 @@ function fakeContext() {
       if (name in target) return target[name];
       return (...args) => {
         calls.push([name, ...args]);
-        return name === 'createLinearGradient' ? gradient : undefined;
+        return ['createLinearGradient', 'createRadialGradient'].includes(name) ? gradient : undefined;
       };
     },
     set(target, name, value) {
@@ -56,4 +56,45 @@ test('waiting drawing is unchanged by any upcoming direction', () => {
 
   assert.deepEqual(callsBySide[1], callsBySide[0]);
   assert.deepEqual(callsBySide[2], callsBySide[0]);
+});
+
+test('idle text for ten entries stays above the figure and inside the canvas', () => {
+  const { context, calls } = fakeContext();
+  const idle = {
+    ...screens[0][1],
+    leaderboard: Array.from({ length: 10 }, (_, index) => ({
+      name: `Player ${index + 1}`,
+      score: 1000 - index,
+      hits: 9 - index % 4,
+    })),
+  };
+
+  draw(context, idle, 500, drawState);
+
+  const positions = calls.filter(([name]) => name === 'fillText').map(([, text, x, y]) => ({ text, x, y }));
+  assert.ok(positions.length >= 30);
+  for (const { text, x, y } of positions) {
+    assert.ok(x >= 0 && x <= 1280, `${text} x=${x} is outside the canvas`);
+    assert.ok(y >= 0 && y <= 720, `${text} y=${y} is outside the canvas`);
+    assert.ok(y <= 682, `${text} y=${y} is below the figure's top edge`);
+  }
+});
+
+test('shield arc faces the pressed side: left, ahead, and right', () => {
+  const expectedAngles = [-Math.PI / 3, 0, Math.PI / 3];
+
+  for (const [side, angle] of expectedAngles.entries()) {
+    const { context, calls } = fakeContext();
+    const verdict = next(undefined, {
+      type: 'verdict', verdict: 'hit', side, wanted: side, trial: 1,
+    });
+    draw(context, verdict, 500, drawState);
+
+    const [shieldArc] = calls.filter(([name, x, y, radius]) => (
+      name === 'arc' && x === 640 && y === 574 && radius === 142
+    ));
+    assert.ok(shieldArc, `missing shield arc for side ${side}`);
+    assert.ok(Math.abs((shieldArc[4] + shieldArc[5]) / 2 - (angle - Math.PI / 2)) < 1e-12);
+    assert.ok(Math.abs(shieldArc[5] - shieldArc[4] - Math.PI / 3) < 1e-12);
+  }
 });

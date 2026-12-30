@@ -7,6 +7,7 @@ const intro = document.querySelector('#intro');
 const resultPanel = document.querySelector('#result');
 const resultHeading = document.querySelector('#result-heading');
 const scoreLabel = document.querySelector('#score');
+const resultPlace = document.querySelector('#result-place');
 const announcements = document.querySelector('#announcements');
 const voiceNames = [
   'again', 'ahead', 'best', 'check-left', 'check-right', 'faster', 'how', 'left', 'over', 'real',
@@ -153,12 +154,14 @@ function emit(event) {
   }
   if (event.type === 'verdict') flash(event.side, event.verdict);
   if (event.type === 'result') {
-    resultHeading.textContent = event.entry
-      ? `${event.entry.name} — ${event.place ? `#${event.place}` : 'outside the top ten'}`
-      : `You stopped ${event.hits} of 9`;
-    scoreLabel.textContent = `${event.score} · ${event.hits}/9`;
+    resultHeading.textContent = `You stopped ${event.hits} of 9`;
+    scoreLabel.textContent = String(event.score);
+    resultPlace.hidden = !event.entry;
+    resultPlace.textContent = event.entry
+      ? `On the board you are ${event.entry.name}${event.place ? `, place ${event.place} today` : ''}`
+      : '';
     announcements.textContent = event.entry
-      ? `${event.entry.name}. ${event.place ? `Place ${event.place}.` : 'Not in today’s top ten.'} Score ${event.score}. Best streak ${event.best}.`
+      ? `On the board you are ${event.entry.name}${event.place ? `, place ${event.place} today` : ''}. Score ${event.score}. Best streak ${event.best}.`
       : `You stopped ${event.hits} of 9. Score ${event.score}; no score saved. Best streak ${event.best}.`;
   }
 }

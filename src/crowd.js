@@ -38,6 +38,10 @@ function scoreMark(verdict) {
   return 'dash';
 }
 
+export function shieldAngle(side) {
+  return (side - 1) * Math.PI / 3;
+}
+
 export function next(view, event) {
   const current = view ?? initialView();
   if (!event || typeof event !== 'object') return current;
@@ -257,8 +261,8 @@ export function draw(ctx, view, now, state = EMPTY_DRAW_STATE) {
 
   ctx.fillStyle = 'rgba(86, 122, 139, 0.06)';
   ctx.fillRect(0, 170, width, 1);
-  drawPaths(ctx, view.screen === 'verdict' ? view.figureSide : null);
-  drawPlayer(ctx, 640, 574);
+  if (view.screen !== 'idle') drawPaths(ctx, view.screen === 'verdict' ? view.figureSide : null);
+  drawPlayer(ctx, 640, view.screen === 'idle' ? 702 : 574, view.screen === 'idle' ? 0.25 : 2);
 
   if (view.screen === 'idle') {
     drawIdle(ctx, view, now, reducedMotion);
@@ -277,7 +281,6 @@ export function draw(ctx, view, now, state = EMPTY_DRAW_STATE) {
   } else if (view.screen === 'result') {
     drawResult(ctx, view);
   }
-  drawFullscreenHint(ctx);
 }
 
 function drawPaths(ctx, highlightSide) {
@@ -296,24 +299,24 @@ function drawPaths(ctx, highlightSide) {
 }
 
 function tracePath(ctx, side) {
-  const starts = [[220, 180], [640, 145], [1060, 180]];
+  const starts = [[220, 230], [640, 210], [1060, 230]];
   const ends = [[548, 520], [640, 520], [732, 520]];
   const controls = [
-    [[250, 300], [400, 440]],
-    [[640, 280], [640, 435]],
-    [[1030, 300], [880, 440]],
+    [[250, 330], [400, 440]],
+    [[640, 320], [640, 435]],
+    [[1030, 330], [880, 440]],
   ];
   ctx.moveTo(...starts[side]);
   ctx.bezierCurveTo(...controls[side][0], ...controls[side][1], ...ends[side]);
 }
 
 function pathPoint(side, t) {
-  const starts = [[220, 180], [640, 145], [1060, 180]];
+  const starts = [[220, 230], [640, 210], [1060, 230]];
   const ends = [[548, 520], [640, 520], [732, 520]];
   const controls = [
-    [[250, 300], [400, 440]],
-    [[640, 280], [640, 435]],
-    [[1030, 300], [880, 440]],
+    [[250, 330], [400, 440]],
+    [[640, 320], [640, 435]],
+    [[1030, 330], [880, 440]],
   ];
   const u = 1 - t;
   return [
@@ -322,10 +325,30 @@ function pathPoint(side, t) {
   ];
 }
 
-function drawPlayer(ctx, x, y) {
+function drawPlayer(ctx, x, y, scale = 2) {
   ctx.save();
+  if (scale > 1) {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.52)';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.7)';
+    ctx.shadowBlur = 20;
+    ctx.beginPath();
+    ctx.ellipse(x, y + 128, 82, 16, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.shadowColor = 'transparent';
+  ctx.shadowBlur = 0;
   ctx.translate(x, y);
-  ctx.scale(2, 2);
+  ctx.scale(scale, scale);
+  if (scale > 1) {
+    const light = ctx.createRadialGradient(0, -135, 8, 0, -45, 205);
+    light.addColorStop(0, 'rgba(231, 251, 255, 0.24)');
+    light.addColorStop(0.42, 'rgba(121, 205, 221, 0.09)');
+    light.addColorStop(1, 'rgba(121, 205, 221, 0)');
+    ctx.fillStyle = light;
+    ctx.beginPath();
+    ctx.ellipse(0, -36, 155, 190, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
   ctx.fillStyle = '#d7e1e4';
   ctx.strokeStyle = '#d7e1e4';
   ctx.lineWidth = 9;
@@ -395,6 +418,30 @@ function drawFigure(ctx, x, y, progress) {
   ctx.restore();
 }
 
+function drawWalkerShadow(ctx, x, y, progress) {
+  const scale = 1.85 + progress * 1.35;
+  const startX = x;
+  const startY = y + 30 * scale;
+  const endX = 640;
+  const endY = 574;
+  const dx = endX - startX;
+  const dy = endY - startY;
+  const length = Math.hypot(dx, dy);
+  if (length < 1) return;
+
+  ctx.save();
+  ctx.translate((startX + endX) / 2, (startY + endY) / 2);
+  ctx.rotate(Math.atan2(dy, dx));
+  const shadow = ctx.createLinearGradient(-length / 2, 0, length / 2, 0);
+  shadow.addColorStop(0, 'rgba(0, 0, 0, 0.48)');
+  shadow.addColorStop(1, 'rgba(0, 0, 0, 0.04)');
+  ctx.fillStyle = shadow;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, length / 2, 11 * scale, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawFootprints(ctx, side, progress) {
   ctx.save();
   ctx.fillStyle = 'rgba(255, 244, 126, 0.88)';
@@ -417,20 +464,50 @@ function drawFootprints(ctx, side, progress) {
   ctx.restore();
 }
 
-function drawShield(ctx, side, scale) {
-  const [x, y] = pathPoint(side, 0.69);
+function drawShield(ctx, side) {
+  const angle = shieldAngle(side) - Math.PI / 2;
+  const halfWidth = Math.PI / 6;
   ctx.save();
-  ctx.translate(x, y - 10);
-  ctx.scale(scale, scale);
+  ctx.globalAlpha = 1;
   ctx.shadowColor = '#5ce7f1';
-  ctx.shadowBlur = 35;
+  ctx.shadowBlur = 42;
   ctx.strokeStyle = '#7cf4f2';
-  ctx.lineWidth = 16;
+  ctx.lineWidth = 30;
   ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.arc(0, 0, 54, -Math.PI * 0.85, -Math.PI * 0.15);
+  ctx.arc(640, 574, 142, angle - halfWidth, angle + halfWidth);
   ctx.stroke();
   ctx.restore();
+}
+
+function drawShieldBurst(ctx, side, progress) {
+  const strength = Math.max(0, 1 - progress / 0.22);
+  if (!strength) return;
+  const center = shieldAngle(side) - Math.PI / 2;
+  ctx.save();
+  ctx.globalAlpha = strength;
+  ctx.strokeStyle = '#e8ffff';
+  ctx.lineWidth = 5;
+  ctx.lineCap = 'round';
+  for (let index = -3; index <= 3; index += 1) {
+    const angle = center + index * 0.18;
+    const inner = 153;
+    const outer = inner + 21 * strength;
+    ctx.beginPath();
+    ctx.moveTo(640 + Math.cos(angle) * inner, 574 + Math.sin(angle) * inner);
+    ctx.lineTo(640 + Math.cos(angle) * outer, 574 + Math.sin(angle) * outer);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function shieldStopProgress(side) {
+  for (let step = 1; step <= 100; step += 1) {
+    const progress = step / 100;
+    const [x, y] = pathPoint(side, progress);
+    if (Math.hypot(x - 640, y - 574) <= 142) return (step - 1) / 100;
+  }
+  return 1;
 }
 
 function drawRing(ctx, now, state) {
@@ -512,13 +589,16 @@ function drawMarks(ctx, marks) {
 function drawVerdict(ctx, view, now, state) {
   const raw = state.reducedMotion ? 1 : Math.min(1, Math.max(0, (now - state.verdictStartedAt) / 1500));
   const hit = view.verdict === 'hit';
-  const progress = hit ? Math.min(raw, 0.58) : raw;
+  const stopProgress = view.figureSide === null ? 1 : shieldStopProgress(view.figureSide);
+  const progress = hit ? Math.min(raw, stopProgress) : raw;
   if (view.figureSide !== null) {
+    drawWalkerShadow(ctx, ...pathPoint(view.figureSide, progress), progress);
     drawFootprints(ctx, view.figureSide, progress);
     drawFigure(ctx, ...pathPoint(view.figureSide, progress), progress);
   }
-  if (view.shieldSide !== null) drawShield(ctx, view.shieldSide, state.reducedMotion ? 1 : Math.min(1, raw * 8));
-  drawCenteredText(ctx, view.word, 315, 96, view.verdict === 'hit' ? '#8df4bf' : view.verdict === 'wrong' ? '#ff9b8e' : '#f1f3f4');
+  if (view.shieldSide !== null) drawShield(ctx, view.shieldSide);
+  if (hit && view.shieldSide !== null) drawShieldBurst(ctx, view.shieldSide, raw);
+  drawCenteredText(ctx, view.word, 165, 56, view.verdict === 'hit' ? '#8df4bf' : view.verdict === 'wrong' ? '#ff9b8e' : '#f1f3f4');
 }
 
 function drawResult(ctx, view) {
@@ -534,33 +614,48 @@ function drawResult(ctx, view) {
 
 function drawIdle(ctx, view, now, reducedMotion) {
   const shimmer = reducedMotion ? 0 : (Math.sin(now / 4300) + 1) / 2;
-  ctx.textAlign = 'center';
+  ctx.textAlign = 'left';
   ctx.shadowColor = `rgba(82, 214, 235, ${0.12 + shimmer * 0.13})`;
   ctx.shadowBlur = 24;
   ctx.fillStyle = '#eef5f6';
   ctx.font = '900 76px system-ui, sans-serif';
-  ctx.fillText('LIGHTS OUT', 640, 260);
+  ctx.fillText('LIGHTS OUT', 72, 320);
   ctx.shadowBlur = 0;
   ctx.fillStyle = '#a9bdc4';
   ctx.font = '600 32px system-ui, sans-serif';
-  ctx.fillText('Can you find them in the dark?', 640, 310);
+  ctx.fillText('Can you find them in the dark?', 76, 372);
   ctx.fillStyle = '#70e3f0';
   ctx.font = '800 21px system-ui, sans-serif';
-  ctx.fillText("TODAY'S TOP TEN", 640, 374);
-  drawLeaderboard(ctx, view.leaderboard, 412, 25);
+  ctx.fillText("TODAY'S TOP TEN", 690, 100);
+  drawLeaderboard(ctx, view.leaderboard, 145, 43);
 }
 
-function drawLeaderboard(ctx, entries = [], y, lineHeight) {
-  ctx.textAlign = 'center';
-  ctx.font = '650 19px system-ui, sans-serif';
+function drawLeaderboard(ctx, entries = [], y, rowHeight) {
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#82959d';
+  ctx.font = '700 16px system-ui, sans-serif';
+  ctx.fillText('PLACE', 690, y);
+  ctx.fillText('NAME', 780, y);
+  ctx.textAlign = 'right';
+  ctx.fillText('SCORE', 1210, y);
   if (!entries.length) {
+    ctx.textAlign = 'left';
     ctx.fillStyle = '#82959d';
-    ctx.fillText('No scores yet', 640, y + 22);
+    ctx.font = '650 21px system-ui, sans-serif';
+    ctx.fillText('No scores yet', 780, y + 48);
     return;
   }
   for (let index = 0; index < Math.min(entries.length, 10); index += 1) {
+    const rowY = y + 34 + index * rowHeight;
     ctx.fillStyle = index === 0 ? '#f4f5c2' : '#d4dfe2';
-    ctx.fillText(`${String(index + 1).padStart(2, '0')}  ${entries[index].name}  ·  ${entries[index].score}  ·  ${entries[index].hits}/9`, 640, y + index * lineHeight + 20);
+    ctx.textAlign = 'left';
+    ctx.font = '700 21px system-ui, sans-serif';
+    ctx.fillText(String(index + 1).padStart(2, '0'), 690, rowY);
+    ctx.font = '650 21px system-ui, sans-serif';
+    ctx.fillText(entries[index].name, 780, rowY, 395);
+    ctx.textAlign = 'right';
+    ctx.font = '700 21px system-ui, sans-serif';
+    ctx.fillText(String(entries[index].score), 1210, rowY);
   }
 }
 
@@ -575,8 +670,8 @@ function drawCenteredText(ctx, text, y, size, color) {
 }
 
 function drawFullscreenHint(ctx) {
-  ctx.textAlign = 'center';
+  ctx.textAlign = 'left';
   ctx.fillStyle = 'rgba(191, 207, 212, 0.72)';
   ctx.font = '600 17px system-ui, sans-serif';
-  ctx.fillText('F  ·  FULL SCREEN', 640, 694);
+  ctx.fillText('F  ·  FULL SCREEN', 24, 674);
 }

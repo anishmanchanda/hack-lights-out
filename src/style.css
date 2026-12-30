@@ -63,6 +63,11 @@ body {
   font-size: 1.25em;
 }
 
+.result .place {
+  max-width: min(90vw, 58rem);
+  font-size: clamp(1.1rem, 2.5vw, 1.5rem);
+}
+
 .choices {
   grid-row: 2;
   width: 100%;
