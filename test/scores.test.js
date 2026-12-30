@@ -19,6 +19,14 @@ function makeClock(date = new Date(2026, 11, 30, 12)) {
   };
 }
 
+function makeRandom(seed) {
+  let value = seed;
+  return () => {
+    value = (value * 1664525 + 1013904223) >>> 0;
+    return value / 0x100000000;
+  };
+}
+
 test('scores sort high first and earlier entries win ties', () => {
   const clock = makeClock();
   const scores = openScores(makeStorage(), clock.now);
@@ -82,16 +90,18 @@ test('storage read and write failures do not stop scoring', () => {
   assert.equal(scores.top()[0].score, 40);
 });
 
-test('sixty entries on one day have distinct generated names', () => {
+test('300 entries on one day have distinct randomized names', () => {
   const storage = makeStorage();
-  const scores = openScores(storage, makeClock().now);
-  for (let index = 1; index <= 60; index += 1) scores.add(index, index % 10);
+  const scores = openScores(storage, makeClock().now, makeRandom(42));
+  for (let index = 1; index <= 300; index += 1) scores.add(index, index % 10);
 
   const names = Object.values(JSON.parse(storage.values.get('lights-out-scores')))
     .flat()
     .map((entry) => entry.name);
-  assert.equal(names.length, 60);
-  assert.equal(new Set(names).size, 60);
+  assert.equal(names.length, 300);
+  assert.equal(new Set(names).size, 300);
+  assert.ok(new Set(names.slice(0, 5).map((name) => name.split(' ')[1])).size > 1);
+  assert.ok(names.some((name) => / \d+$/.test(name)));
 });
 
 test('clear removes only today and preserves yesterday', () => {

@@ -7,6 +7,7 @@ const ANIMALS = [
   'Heron', 'Badger', 'Otter', 'Falcon', 'Lynx', 'Robin', 'Tiger', 'Dolphin',
   'Koala', 'Fox', 'Panda', 'Raven', 'Turtle', 'Wolf', 'Mantis', 'Sparrow',
 ];
+const NAME_COUNT = COLORS.length * ANIMALS.length;
 
 function localDateKey(date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -61,16 +62,30 @@ function order(entries) {
   return [...entries].sort((a, b) => b.score - a.score || Date.parse(a.at) - Date.parse(b.at));
 }
 
-function makeName(entries) {
+function makeName(entries, random) {
   const used = new Set(entries.map((entry) => entry.name));
-  for (let index = 0; index < COLORS.length * ANIMALS.length; index += 1) {
+  if (used.size < 200) {
+    for (let attempt = 0; attempt < 200; attempt += 1) {
+      const color = COLORS[Math.floor(random() * COLORS.length)];
+      const animal = ANIMALS[Math.floor(random() * ANIMALS.length)];
+      const name = `${color} ${animal}`;
+      if (!used.has(name)) return name;
+    }
+  }
+
+  for (let index = 0; index < NAME_COUNT; index += 1) {
     const name = `${COLORS[index % COLORS.length]} ${ANIMALS[Math.floor(index / COLORS.length)]}`;
     if (!used.has(name)) return name;
   }
-  return `${COLORS[entries.length % COLORS.length]} ${ANIMALS[Math.floor(entries.length / COLORS.length) % ANIMALS.length]}`;
+
+  const base = `${COLORS[entries.length % COLORS.length]} ${ANIMALS[Math.floor(entries.length / COLORS.length) % ANIMALS.length]}`;
+  for (let number = 2; number <= used.size + 2; number += 1) {
+    const name = `${base} ${number}`;
+    if (!used.has(name)) return name;
+  }
 }
 
-export function openScores(storage, now = () => new Date()) {
+export function openScores(storage, now = () => new Date(), random = Math.random) {
   let today = localDateKey(getDate(now));
   const saved = read(storage);
   let data = keepRecent(saved.data, today);
@@ -107,7 +122,7 @@ export function openScores(storage, now = () => new Date()) {
     }
 
     const entries = data[today] ?? (data[today] = []);
-    const entry = { name: makeName(entries), score, hits, at: getDate(now).toISOString() };
+    const entry = { name: makeName(entries, random), score, hits, at: getDate(now).toISOString() };
     entries.push(entry);
     save();
     const place = order(entries).indexOf(entry) + 1;
