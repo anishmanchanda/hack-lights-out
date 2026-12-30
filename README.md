@@ -10,11 +10,11 @@ It needs no internet, and a blind player can play it on the same terms as anyone
 
 ## Try it in 60 seconds
 
-1. Run `./run.sh` and open http://127.0.0.1:8000.
+1. Open https://anishmanchanda.github.io/hack-lights-out/ , or run `./run.sh` and open http://127.0.0.1:8000.
 2. Click **Open the crowd screen** and put that window where others can see it.
 3. Put on headphones, left on left. Click the player window.
 4. Press any arrow key. Three practice steps, then nine real ones.
-5. Look at the crowd screen for the result, and at `/staff.html` for the day's totals.
+5. Look at the crowd screen for the result, and at `staff.html` for the day's totals.
 
 ## Run
 
@@ -45,7 +45,7 @@ Run the tests with `./test.sh` or `node --test`.
 
 ## Measured
 
-- 500 rounds in a row on a fast clock, on the real player page (30 December 2026): all 500 finished, every one started clean, no errors, and memory grew by 6.7%.
+- 500 rounds in a row on a fast clock, on the real player page (31 December 2026): all 500 finished, every one started clean, no errors, and memory grew by 6.6%.
 - A program that measures only the left and right difference in the sound picks the right direction 60 times out of 60, in quiet and with noise as loud as the footsteps.
 - A bot that always answers right averages 1,218 points. The best bot that doesn't listen averages 363.
 

@@ -14,7 +14,7 @@ Every task is in [docs/junie](docs/junie) with the exact prompt, how long it too
 
 **Task 04: 21 of 21 tests passed, with four faults inside.** The game asked for voice clips that don't exist, and each footstep started late and lost its sharp first milliseconds. A frozen computer would have played every missed result at once. The tests' stand-in for sound accepted anything, so nothing complained.
 
-**Task 05: the screen reader talked over the footsteps.** The page announced every step to a screen reader. That would have ruined the game for the blind players it is meant to include. No test looks for that. Reading the change did.
+**Task 05: the screen reader talked over the footsteps.** The page announced every step to a screen reader. That would have ruined the game for the blind players it is meant to include. No test looks for that, so it took reading the change to notice.
 
 **Task 01: the code was right and the prompt was wrong.** We asked for every side exactly once in each group of three. A bot that only counted sides scored 47% of the most possible without listening. Task 02 changed the rule, and the best bot that doesn't listen fell to 30%.
 
