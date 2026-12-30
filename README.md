@@ -1,6 +1,20 @@
 # Lights Out
 
-Lights Out is a 60-second listening game. The player wears headphones and follows footsteps to choose left, ahead, or right. The crowd page shows the game to an audience.
+Booth games entertain one person while everyone else waits in line. This one has nothing for the player to look at, and everything for the queue to watch.
+
+The player puts on headphones and the screen goes dark. Footsteps come from the left, from ahead or from the right. Press that side before they arrive. A second screen shows the crowd what the player can only hear. After 60 seconds the player learns their own blind spot: "The safest way to sneak up on you: from the right."
+
+As people play, the crowd screen adds them up: today's blind spot for everyone who stopped at the booth.
+
+It needs no internet, and a blind player can play it on the same terms as anyone else.
+
+## Try it in 60 seconds
+
+1. Run `./run.sh` and open http://127.0.0.1:8000.
+2. Click **Open the crowd screen** and put that window where others can see it.
+3. Put on headphones, left on left. Click the player window.
+4. Press any arrow key. Three practice steps, then nine real ones.
+5. Look at the crowd screen for the result, and at `/staff.html` for the day's totals.
 
 ## Run
 
@@ -29,9 +43,9 @@ Give the player headphones. Open the crowd page in a separate window for the aud
 
 Run the tests with `./test.sh` or `node --test`.
 
-## Measured, 30 December 2026
+## Measured
 
-- 500 rounds in a row on a fast clock, on the real player page: all 500 finished, every one started clean, no errors, and memory grew by 6.7%.
+- 500 rounds in a row on a fast clock, on the real player page (30 December 2026): all 500 finished, every one started clean, no errors, and memory grew by 6.7%.
 - A program that measures only the left and right difference in the sound picks the right direction 60 times out of 60, in quiet and with noise as loud as the footsteps.
 - A bot that always answers right averages 1,218 points. The best bot that doesn't listen averages 363.
 
@@ -39,4 +53,8 @@ Run the tests with `./test.sh` or `node --test`.
 
 ## AI use
 
-Junie, JetBrains' coding agent, wrote the code in `src/`, the pages and the tests, one task at a time. Claude (Anthropic) chose the idea, wrote the tasks, reviewed every change and tested it. Codex (OpenAI) reviewed the plan. Every prompt, and every fault found in review, is in `docs/junie/`. The spoken voice is synthetic: Kokoro, an open model.
+Junie, JetBrains' coding agent, wrote the code in `src/`, the pages and the tests, one task at a time. Claude (Anthropic) chose the idea, wrote the tasks, reviewed every change and tested it. Codex (OpenAI) reviewed the plan. Every prompt, and every fault found in review, is in `docs/junie/`, and the story is in [AI_SHOWCASE.md](AI_SHOWCASE.md). The spoken voice is synthetic: Kokoro, an open model.
+
+## Not a new idea on its own
+
+Audiogames 2.0 (estereotips.net/audiogames-2-0) already let a player walk by sound while an outside screen showed the audience. Neon Pulse on GitHub hides the player's screen in a rhythm game. What we add is the 60-second booth round, the personal blind spot, and the crowd's shared one. The blind spot is a line from a game, not a hearing test.

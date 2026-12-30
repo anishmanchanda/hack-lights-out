@@ -50,7 +50,10 @@ export function blindSpotLine(today) {
   }
   if (blind < 0) return null;
   const gotPast = Math.round(100 * (1 - lowestRate));
-  return `Today's blind spot: ${SIDE_NAMES[blind]}. ${gotPast}% got past ${today.players} players.`;
+  return [
+    `TODAY'S BLIND SPOT: ${SIDE_NAMES[blind]}`,
+    `${gotPast}% got past ${today.players} players`,
+  ];
 }
 
 function scoreMark(verdict) {
@@ -286,8 +289,10 @@ export function draw(ctx, view, now, state = EMPTY_DRAW_STATE) {
 
   ctx.fillStyle = 'rgba(86, 122, 139, 0.06)';
   ctx.fillRect(0, 170, width, 1);
-  if (view.screen !== 'idle') drawPaths(ctx, view.screen === 'verdict' ? view.figureSide : null);
-  drawPlayer(ctx, 640, view.screen === 'idle' ? 702 : 574, view.screen === 'idle' ? 0.25 : 2);
+  if (view.screen !== 'idle' && view.screen !== 'result') {
+    drawPaths(ctx, view.screen === 'verdict' ? view.figureSide : null);
+  }
+  if (!['idle', 'result', 'verdict'].includes(view.screen)) drawPlayer(ctx, 640, 574, 2);
 
   if (view.screen === 'idle') {
     drawIdle(ctx, view, now, reducedMotion);
@@ -303,6 +308,7 @@ export function draw(ctx, view, now, state = EMPTY_DRAW_STATE) {
     drawCenteredText(ctx, 'Listening…', 330, 68, '#f2f6f7');
   } else if (view.screen === 'verdict') {
     drawVerdict(ctx, view, now, state);
+    drawPlayer(ctx, 640, 574, 2);
   } else if (view.screen === 'result') {
     drawResult(ctx, view);
   }
@@ -526,11 +532,25 @@ function drawShieldBurst(ctx, side, progress) {
   ctx.restore();
 }
 
+function walkerOutsideShield(side, progress) {
+  const [x, y] = pathPoint(side, progress);
+  const scale = 1.85 + progress * 1.35;
+  const margin = 12;
+  const left = x - 21 * scale - margin;
+  const right = x + 17 * scale + margin;
+  const top = y - 34 * scale - margin;
+  const bottom = y + 45 * scale + margin;
+  const nearestX = Math.max(left, Math.min(640, right));
+  const nearestY = Math.max(top, Math.min(574, bottom));
+  const headNearestY = Math.max(top, Math.min(466, bottom));
+  return Math.hypot(640 - nearestX, 574 - nearestY) > 157
+    && Math.hypot(640 - nearestX, 466 - headNearestY) > 59;
+}
+
 function shieldStopProgress(side) {
   for (let step = 1; step <= 100; step += 1) {
     const progress = step / 100;
-    const [x, y] = pathPoint(side, progress);
-    if (Math.hypot(x - 640, y - 574) <= 142) return (step - 1) / 100;
+    if (!walkerOutsideShield(side, progress)) return (step - 1) / 100;
   }
   return 1;
 }
@@ -633,46 +653,46 @@ function drawResult(ctx, view) {
     : view.hits === 9 ? 'Nobody is sneaking up on you today.' : '';
   ctx.textAlign = 'center';
   ctx.fillStyle = '#f4f8fa';
-  ctx.font = '800 44px system-ui, sans-serif';
-  ctx.fillText(`${view.hits ?? 0} of 9 stopped`, 640, 203);
+  ctx.font = '800 64px system-ui, sans-serif';
+  ctx.fillText(`${view.hits ?? 0} of 9 stopped`, 640, 170);
   if (sentence) {
     ctx.fillStyle = '#f4f8fa';
-    ctx.font = '750 28px system-ui, sans-serif';
-    ctx.fillText(sentence, 640, 253);
+    ctx.font = '750 40px system-ui, sans-serif';
+    ctx.fillText(sentence, 640, 235, 1200);
   }
 
-  const centers = [270, 640, 1010];
+  const centers = [240, 640, 1040];
   for (const [side, center] of centers.entries()) {
     const stats = view.sides?.[side] ?? { came: 0, stopped: 0, average: null };
     const blind = side === view.blind;
-    if (blind) {
-      ctx.strokeStyle = '#fff';
-      ctx.lineWidth = 4;
-      ctx.strokeRect(center - 150, 300, 300, 160);
-    }
+    ctx.fillStyle = blind ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.025)';
+    ctx.fillRect(center - 170, 285, 340, 220);
+    ctx.strokeStyle = blind ? '#fff' : 'rgba(180, 200, 208, 0.28)';
+    ctx.lineWidth = blind ? 5 : 1;
+    ctx.strokeRect(center - 170, 285, 340, 220);
     ctx.textAlign = 'center';
     ctx.fillStyle = '#70e3f0';
-    ctx.font = '800 24px system-ui, sans-serif';
-    ctx.fillText(['LEFT', 'AHEAD', 'RIGHT'][side], center, 332);
+    ctx.font = '800 30px system-ui, sans-serif';
+    ctx.fillText(['LEFT', 'AHEAD', 'RIGHT'][side], center, 335);
     ctx.fillStyle = '#f4f8fa';
-    ctx.font = '750 26px system-ui, sans-serif';
-    ctx.fillText(`${stats.stopped} of ${stats.came}`, center, 374);
+    ctx.font = '750 64px system-ui, sans-serif';
+    ctx.fillText(`${stats.stopped} of ${stats.came}`, center, 410);
     if (Number.isFinite(stats.average)) {
       ctx.fillStyle = '#b7c8ce';
-      ctx.font = '650 20px system-ui, sans-serif';
-      ctx.fillText(`${stats.average.toFixed(2)} s`, center, 410);
+      ctx.font = '650 26px system-ui, sans-serif';
+      ctx.fillText(`${stats.average.toFixed(2)} s`, center, 458);
     }
     if (blind) {
       ctx.fillStyle = '#fff';
-      ctx.font = '800 16px system-ui, sans-serif';
-      ctx.fillText('BLIND SPOT', center, 443);
+      ctx.font = '800 26px system-ui, sans-serif';
+      ctx.fillText('BLIND SPOT', center, 493);
     }
   }
 
   ctx.fillStyle = '#70e3f0';
-  ctx.font = '700 22px system-ui, sans-serif';
-  if (view.entry && view.place !== null) ctx.fillText(`${view.entry.name} · TODAY'S TOP TEN #${view.place}`, 640, 508, 1120);
-  else if (view.entry) ctx.fillText(`${view.entry.name} · OUTSIDE TODAY'S TOP TEN`, 640, 508, 1120);
+  ctx.font = '700 32px system-ui, sans-serif';
+  if (view.entry && view.place !== null) ctx.fillText(`${view.entry.name} · TODAY'S TOP TEN #${view.place}`, 640, 580, 1120);
+  else if (view.entry) ctx.fillText(`${view.entry.name} · OUTSIDE TODAY'S TOP TEN`, 640, 580, 1120);
 }
 
 function drawIdle(ctx, view, now, reducedMotion) {
@@ -690,8 +710,10 @@ function drawIdle(ctx, view, now, reducedMotion) {
   const blindSpot = blindSpotLine(view.today);
   if (blindSpot) {
     ctx.fillStyle = '#70e3f0';
-    ctx.font = '650 20px system-ui, sans-serif';
-    ctx.fillText(blindSpot, 76, 420, 580);
+    ctx.font = '800 34px system-ui, sans-serif';
+    ctx.fillText(blindSpot[0], 76, 430, 574);
+    ctx.font = '600 28px system-ui, sans-serif';
+    ctx.fillText(blindSpot[1], 76, 474, 574);
   }
   ctx.fillStyle = '#70e3f0';
   ctx.font = '800 21px system-ui, sans-serif';
