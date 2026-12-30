@@ -18,6 +18,8 @@ export function createGame({ clock, sound, say, seed, emit }) {
   let nextTrial = 0;
   let activeTrial = null;
   let saidOver = false;
+  let saidSneak = false;
+  let resultBlind = null;
 
   function setPhase(next) {
     if (phase === next) return;
@@ -38,6 +40,8 @@ export function createGame({ clock, sound, say, seed, emit }) {
     nextTrial = 0;
     activeTrial = null;
     saidOver = false;
+    saidSneak = false;
+    resultBlind = null;
   }
 
   function startRound(now) {
@@ -53,6 +57,8 @@ export function createGame({ clock, sound, say, seed, emit }) {
     nextTrial = 0;
     activeTrial = null;
     saidOver = false;
+    saidSneak = false;
+    resultBlind = null;
     setPhase('practice');
     say('how');
   }
@@ -143,11 +149,17 @@ export function createGame({ clock, sound, say, seed, emit }) {
     if (elapsed >= 48 && phase === 'play') {
       setPhase('result');
       const result = summary(state);
+      resultBlind = result.blind;
       say(`stopped${result.hits}`);
       emit({ type: 'result', ...result });
     }
 
-    if (phase === 'result' && elapsed >= 52 && !saidOver) {
+    if (phase === 'result' && elapsed >= 51.6 && !saidSneak) {
+      if (resultBlind !== null) say(`sneak${resultBlind}`);
+      saidSneak = true;
+    }
+
+    if (phase === 'result' && elapsed >= 55.5 && !saidOver) {
       say('over');
       saidOver = true;
     }

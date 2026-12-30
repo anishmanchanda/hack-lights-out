@@ -83,10 +83,17 @@ test('practice cues are spoken before each sound and the game can score nine per
     missed: 0,
     best: 9,
     average: 0,
+    sides: [0, 1, 2].map((side) => {
+      const count = round.trials.filter((trial) => trial.side === side).length;
+      return { wanted: count, came: count, stopped: count, average: 0 };
+    }),
+    blind: null,
   });
   assert.equal(harness.spoken.at(-1), 'stopped9');
   assert.deepEqual(harness.spoken.filter((name) => name.startsWith('stopped')), ['stopped9']);
   moveTo(harness, 52);
+  assert.notEqual(harness.spoken.at(-1), 'over');
+  moveTo(harness, 55.5);
   assert.equal(harness.spoken.at(-1), 'over');
   assert.ok(waiting.length >= 9);
   for (const event of waiting) {
@@ -200,6 +207,52 @@ test('result presses are ignored for three seconds and accepted at the boundary'
   harness.time.value = 51;
   harness.game.press(1);
   assert.equal(phaseOf(harness), 'practice');
+});
+
+test('result voice names the blind side at 51.6 seconds and says over at 55.5 seconds', () => {
+  const harness = makeHarness(31);
+  const round = makeRound(31);
+  harness.game.press(0);
+
+  for (const trial of round.trials) {
+    moveTo(harness, trial.at + trial.side * 0.25);
+    harness.game.press(trial.side);
+  }
+  moveTo(harness, 48);
+
+  const result = harness.events.find((event) => event.type === 'result');
+  assert.equal(result.blind, 2);
+  assert.equal(harness.spoken.filter((name) => name.startsWith('sneak')).length, 0);
+  moveTo(harness, 51.59);
+  assert.equal(harness.spoken.filter((name) => name.startsWith('sneak')).length, 0);
+  moveTo(harness, 51.6);
+  assert.deepEqual(harness.spoken.filter((name) => name.startsWith('sneak')), ['sneak2']);
+  moveTo(harness, 55.49);
+  assert.notEqual(harness.spoken.at(-1), 'over');
+  moveTo(harness, 55.5);
+  assert.equal(harness.spoken.at(-1), 'over');
+});
+
+test('restarting at 52 seconds leaves no late result voice', () => {
+  const harness = makeHarness(31);
+  const round = makeRound(31);
+  harness.game.press(0);
+
+  for (const trial of round.trials) {
+    moveTo(harness, trial.at + trial.side * 0.25);
+    harness.game.press(trial.side);
+  }
+  moveTo(harness, 48);
+  moveTo(harness, 51.6);
+  assert.deepEqual(harness.spoken.filter((name) => name.startsWith('sneak')), ['sneak2']);
+
+  harness.time.value = 52;
+  harness.game.press(0);
+  assert.equal(phaseOf(harness), 'practice');
+  assert.equal(harness.spoken.at(-1), 'how');
+  moveTo(harness, 55.5);
+  assert.equal(harness.spoken.includes('over'), false);
+  assert.deepEqual(harness.spoken.filter((name) => name.startsWith('sneak')), ['sneak2']);
 });
 
 test('all spoken names in 50 rounds match clips present in voice', () => {

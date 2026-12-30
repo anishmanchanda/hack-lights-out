@@ -7,11 +7,13 @@ const intro = document.querySelector('#intro');
 const resultPanel = document.querySelector('#result');
 const resultHeading = document.querySelector('#result-heading');
 const scoreLabel = document.querySelector('#score');
+const blindMessage = document.querySelector('#blind-message');
+const sideStats = [...document.querySelectorAll('.side-stat')];
 const resultPlace = document.querySelector('#result-place');
 const announcements = document.querySelector('#announcements');
 const voiceNames = [
   'again', 'ahead', 'best', 'check-left', 'check-right', 'faster', 'how', 'left', 'over', 'real',
-  'right', 'start', 'stopped0', 'stopped1', 'stopped2', 'stopped3', 'stopped4', 'stopped5',
+  'right', 'sneak0', 'sneak1', 'sneak2', 'start', 'stopped0', 'stopped1', 'stopped2', 'stopped3', 'stopped4', 'stopped5',
   'stopped6', 'stopped7', 'stopped8', 'stopped9', 'yes',
 ];
 
@@ -124,6 +126,14 @@ function flash(side, verdict) {
   flashTimer = window.setTimeout(clearFlash, 300);
 }
 
+function resultSentence(event) {
+  const directions = ['the left', 'straight ahead', 'the right'];
+  if (Number.isInteger(event.blind) && directions[event.blind]) {
+    return `The safest way to sneak up on you: from ${directions[event.blind]}.`;
+  }
+  return event.hits === 9 ? 'Nobody is sneaking up on you today.' : '';
+}
+
 function emit(event) {
   if (event.type === 'result') {
     const hadPreviousScore = scores.top().length > 0;
@@ -156,13 +166,26 @@ function emit(event) {
   if (event.type === 'result') {
     resultHeading.textContent = `You stopped ${event.hits} of 9`;
     scoreLabel.textContent = String(event.score);
+    const sentence = resultSentence(event);
+    blindMessage.textContent = sentence;
+    blindMessage.hidden = !sentence;
+    sideStats.forEach((card, side) => {
+      const stats = event.sides?.[side] ?? { came: 0, stopped: 0, average: null };
+      card.querySelector('.side-count').textContent = `${stats.stopped} of ${stats.came}`;
+      const average = card.querySelector('.side-average');
+      average.hidden = !Number.isFinite(stats.average);
+      average.textContent = Number.isFinite(stats.average) ? `${stats.average.toFixed(2)} s` : '';
+      const isBlind = event.blind === side;
+      card.classList.toggle('blind-side', isBlind);
+      card.querySelector('.blind-label').hidden = !isBlind;
+    });
     resultPlace.hidden = !event.entry;
     resultPlace.textContent = event.entry
       ? `On the board you are ${event.entry.name}${event.place ? `, place ${event.place} today` : ''}`
       : '';
     announcements.textContent = event.entry
-      ? `On the board you are ${event.entry.name}${event.place ? `, place ${event.place} today` : ''}. Score ${event.score}. Best streak ${event.best}.`
-      : `You stopped ${event.hits} of 9. Score ${event.score}; no score saved. Best streak ${event.best}.`;
+      ? `On the board you are ${event.entry.name}${event.place ? `, place ${event.place} today` : ''}. Score ${event.score}.${sentence ? ` ${sentence}` : ''} Best streak ${event.best}.`
+      : `You stopped ${event.hits} of 9. Score ${event.score}; no score saved.${sentence ? ` ${sentence}` : ''} Best streak ${event.best}.`;
   }
 }
 

@@ -9,6 +9,8 @@ test('waiting reveals no side', () => {
   assert.equal(view.message, 'Listening…');
   assert.equal('side' in view, false);
   assert.equal('wanted' in view, false);
+  assert.equal('blind' in view, false);
+  assert.equal('sides' in view, false);
 });
 
 test('each verdict sets its word, shield side, and round mark', () => {
@@ -58,4 +60,17 @@ test('result reports the score and place only when it lands in the top ten', () 
   }, { type: 'result', score: 0, hits: 0 });
   assert.equal(outsideTopTen.place, null);
   assert.equal(outsideTopTen.leaderboard.length, 10);
+});
+
+test('result carries side statistics and the blind side only after the answer round', () => {
+  const sides = [
+    { wanted: 2, came: 3, stopped: 1, average: 0.61 },
+    { wanted: 3, came: 3, stopped: 3, average: 0.2 },
+    { wanted: 2, came: 3, stopped: 2, average: 0.4 },
+  ];
+  const result = next(undefined, { type: 'result', score: 720, hits: 6, sides, blind: 0 });
+
+  assert.deepEqual(result.sides, sides);
+  assert.equal(result.blind, 0);
+  assert.equal(result.hits, 6);
 });

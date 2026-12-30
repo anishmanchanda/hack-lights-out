@@ -121,6 +121,8 @@ export function next(view, event) {
       scoreFrom: 0,
       score: entry.score,
       hits: entry.hits,
+      sides: event.sides ?? [],
+      blind: SIDES.includes(event.blind) ? event.blind : null,
       place: event.place !== undefined ? event.place : rank >= 0 && rank < 10 ? rank + 1 : null,
       entry: event.entry ?? null,
       leaderboard,
@@ -602,14 +604,52 @@ function drawVerdict(ctx, view, now, state) {
 }
 
 function drawResult(ctx, view) {
+  const directions = ['the left', 'straight ahead', 'the right'];
+  const sentence = SIDES.includes(view.blind)
+    ? `The safest way to sneak up on you: from ${directions[view.blind]}.`
+    : view.hits === 9 ? 'Nobody is sneaking up on you today.' : '';
   ctx.textAlign = 'center';
   ctx.fillStyle = '#f4f8fa';
-  ctx.font = '800 58px system-ui, sans-serif';
-  ctx.fillText(`${view.hits ?? 0} of 9 stopped`, 640, 300);
+  ctx.font = '800 44px system-ui, sans-serif';
+  ctx.fillText(`${view.hits ?? 0} of 9 stopped`, 640, 203);
+  if (sentence) {
+    ctx.fillStyle = '#f4f8fa';
+    ctx.font = '750 28px system-ui, sans-serif';
+    ctx.fillText(sentence, 640, 253);
+  }
+
+  const centers = [270, 640, 1010];
+  for (const [side, center] of centers.entries()) {
+    const stats = view.sides?.[side] ?? { came: 0, stopped: 0, average: null };
+    const blind = side === view.blind;
+    if (blind) {
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(center - 150, 300, 300, 160);
+    }
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#70e3f0';
+    ctx.font = '800 24px system-ui, sans-serif';
+    ctx.fillText(['LEFT', 'AHEAD', 'RIGHT'][side], center, 332);
+    ctx.fillStyle = '#f4f8fa';
+    ctx.font = '750 26px system-ui, sans-serif';
+    ctx.fillText(`${stats.stopped} of ${stats.came}`, center, 374);
+    if (Number.isFinite(stats.average)) {
+      ctx.fillStyle = '#b7c8ce';
+      ctx.font = '650 20px system-ui, sans-serif';
+      ctx.fillText(`${stats.average.toFixed(2)} s`, center, 410);
+    }
+    if (blind) {
+      ctx.fillStyle = '#fff';
+      ctx.font = '800 16px system-ui, sans-serif';
+      ctx.fillText('BLIND SPOT', center, 443);
+    }
+  }
+
   ctx.fillStyle = '#70e3f0';
-  ctx.font = '700 26px system-ui, sans-serif';
-  if (view.entry && view.place !== null) ctx.fillText(`${view.entry.name} · TODAY'S TOP TEN #${view.place}`, 640, 345);
-  else if (view.entry) ctx.fillText(`${view.entry.name} · OUTSIDE TODAY'S TOP TEN`, 640, 345);
+  ctx.font = '700 22px system-ui, sans-serif';
+  if (view.entry && view.place !== null) ctx.fillText(`${view.entry.name} · TODAY'S TOP TEN #${view.place}`, 640, 508, 1120);
+  else if (view.entry) ctx.fillText(`${view.entry.name} · OUTSIDE TODAY'S TOP TEN`, 640, 508, 1120);
 }
 
 function drawIdle(ctx, view, now, reducedMotion) {

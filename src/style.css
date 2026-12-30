@@ -68,6 +68,65 @@ body {
   font-size: clamp(1.1rem, 2.5vw, 1.5rem);
 }
 
+.result .blind-message {
+  max-width: min(94vw, 72rem);
+  margin-top: 0.65rem;
+  font-size: clamp(1.25rem, 3.8vw, 2.4rem);
+  line-height: 1.15;
+  font-weight: 750;
+}
+
+.side-stats {
+  width: min(92vw, 52rem);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(0.3rem, 1vw, 0.75rem);
+  margin-top: 0.8rem;
+}
+
+.side-stat {
+  min-width: 0;
+  border: 2px solid #53616a;
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.3rem;
+  background: #101418;
+}
+
+.side-stat h2 {
+  margin: 0;
+  font-size: clamp(0.75rem, 2.4vw, 1.25rem);
+  letter-spacing: 0.06em;
+}
+
+.side-count,
+.side-average,
+.blind-label {
+  display: block;
+}
+
+.side-count {
+  margin-top: 0.25rem;
+  font-size: clamp(0.85rem, 2.8vw, 1.5rem);
+}
+
+.side-average {
+  margin-top: 0.15rem;
+  font-size: clamp(0.75rem, 2.2vw, 1.1rem);
+}
+
+.blind-label {
+  margin-top: 0.2rem;
+  font-size: clamp(0.65rem, 1.8vw, 0.9rem);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.side-stat.blind-side {
+  outline: 4px solid #fff;
+  outline-offset: 3px;
+}
+
 .choices {
   grid-row: 2;
   width: 100%;
@@ -182,6 +241,19 @@ body {
   .result p {
     margin-top: 0.5rem;
     font-size: clamp(1rem, 4vh, 1.35rem);
+  }
+
+  .result .blind-message {
+    font-size: clamp(1rem, 4vh, 1.5rem);
+  }
+
+  .side-stats {
+    margin-top: 0.45rem;
+  }
+
+  .side-stat {
+    padding-top: 0.25rem;
+    padding-bottom: 0.25rem;
   }
 
   .choices {

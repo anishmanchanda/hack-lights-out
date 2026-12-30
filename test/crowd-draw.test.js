@@ -2,16 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { draw, next } from '../src/crowd.js';
 
-function fakeContext() {
+function fakeContext(width = 1280, height = 720) {
   const calls = [];
   const gradient = {
     addColorStop(...args) { calls.push(['addColorStop', ...args]); },
   };
-  const context = new Proxy({ canvas: { width: 1280, height: 720 } }, {
+  const context = new Proxy({ canvas: { width, height } }, {
     get(target, name) {
       if (name in target) return target[name];
       return (...args) => {
-        calls.push([name, ...args]);
+        calls.push(name === 'fillText'
+          ? [name, ...args, target.font, target.textAlign]
+          : [name, ...args]);
         return ['createLinearGradient', 'createRadialGradient'].includes(name) ? gradient : undefined;
       };
     },
@@ -77,6 +79,55 @@ test('idle text for ten entries stays above the figure and inside the canvas', (
     assert.ok(x >= 0 && x <= 1280, `${text} x=${x} is outside the canvas`);
     assert.ok(y >= 0 && y <= 720, `${text} y=${y} is outside the canvas`);
     assert.ok(y <= 682, `${text} y=${y} is below the figure's top edge`);
+  }
+});
+
+test('result sentence and side cards fit without overlapping at booth display sizes', () => {
+  const sides = [
+    { wanted: 2, came: 3, stopped: 1, average: 0.61 },
+    { wanted: 3, came: 3, stopped: 3, average: 0.2 },
+    { wanted: 2, came: 3, stopped: 2, average: 0.4 },
+  ];
+  const result = next(undefined, { type: 'result', score: 720, hits: 6, sides, blind: 0 });
+  const resultTexts = [
+    '6 of 9 stopped',
+    'The safest way to sneak up on you: from the left.',
+    'LEFT', '1 of 3', '0.61 s', 'BLIND SPOT',
+    'AHEAD', '3 of 3', '0.20 s',
+    'RIGHT', '2 of 3', '0.40 s',
+  ];
+
+  for (const [width, height] of [[1280, 720], [1920, 1080]]) {
+    const { context, calls } = fakeContext(width, height);
+    draw(context, result, 500, drawState);
+
+    const textCalls = calls.filter(([name, text]) => name === 'fillText' && resultTexts.includes(text));
+    for (const text of resultTexts) {
+      assert.ok(textCalls.some(([, rendered]) => rendered === text), `missing ${text} at ${width}x${height}`);
+    }
+    const boxes = textCalls.map(([, text, x, y, font, align]) => {
+      const size = Number(font.match(/(\d+)px/)[1]);
+      const textWidth = text.length * size * 0.6;
+      return {
+        text,
+        left: align === 'center' ? x - textWidth / 2 : x,
+        right: align === 'center' ? x + textWidth / 2 : x + textWidth,
+        top: y - size,
+        bottom: y,
+      };
+    });
+    for (const box of boxes) {
+      assert.ok(box.left >= 0 && box.right <= 1280, `${box.text} exceeds logical canvas bounds`);
+      assert.ok(box.top >= 0 && box.bottom <= 720, `${box.text} exceeds logical canvas bounds`);
+    }
+    for (let first = 0; first < boxes.length; first += 1) {
+      for (let second = first + 1; second < boxes.length; second += 1) {
+        const a = boxes[first];
+        const b = boxes[second];
+        const overlap = a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+        assert.equal(overlap, false, `${a.text} overlaps ${b.text} at ${width}x${height}`);
+      }
+    }
   }
 });
 
