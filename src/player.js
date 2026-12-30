@@ -21,15 +21,11 @@ let soundEngine = null;
 let voiceBuffers = null;
 let voiceSource = null;
 let voiceVersion = 0;
-let pendingStopped = false;
 let flashTimer = null;
-let announcementQueue = [];
-let announcementTimer = null;
 let frameId = null;
 
 function stopVoice() {
   voiceVersion += 1;
-  pendingStopped = false;
   if (!voiceSource) return;
   try { voiceSource.stop(); } catch {}
   try { voiceSource.disconnect(); } catch {}
@@ -60,17 +56,11 @@ function startAudio() {
 }
 
 function say(name) {
-  if (name === 'stopped') {
-    pendingStopped = true;
-    return;
-  }
-
-  const clipName = pendingStopped && /^\d$/.test(name) ? `stopped${name}` : name;
   stopVoice();
-  if (!audioContext || !voiceBuffers?.has(clipName)) return;
+  if (!audioContext || !voiceBuffers?.has(name)) return;
 
   const version = voiceVersion;
-  voiceBuffers.get(clipName).then((buffer) => {
+  voiceBuffers.get(name).then((buffer) => {
     if (!buffer || version !== voiceVersion || !audioContext) return;
     const source = audioContext.createBufferSource();
     source.buffer = buffer;
@@ -104,28 +94,6 @@ function clearFlash() {
   }
 }
 
-function announce(message) {
-  announcementQueue.push(message);
-  if (announcementTimer === null) showNextAnnouncement();
-}
-
-function showNextAnnouncement() {
-  const message = announcementQueue.shift();
-  if (!message) {
-    announcementTimer = null;
-    return;
-  }
-  announcements.textContent = message;
-  announcementTimer = window.setTimeout(showNextAnnouncement, 700);
-}
-
-function resetAnnouncements(message) {
-  if (announcementTimer !== null) window.clearTimeout(announcementTimer);
-  announcementTimer = null;
-  announcementQueue = [];
-  announcements.textContent = message;
-}
-
 function flash(side, verdict) {
   clearFlash();
   if (side === null || side === undefined) return;
@@ -133,24 +101,6 @@ function flash(side, verdict) {
   button.classList.add(verdict === 'hit' ? 'hit' : 'wrong');
   button.querySelector('.feedback').textContent = verdict === 'hit' ? '✓' : '×';
   flashTimer = window.setTimeout(clearFlash, 300);
-}
-
-function describeEvent(event) {
-  if (event.type === 'phase') {
-    if (event.phase === 'idle') return 'Ready. Headphones on. Press any button.';
-    if (event.phase === 'practice') return 'Practice begins. Listen for the footsteps, then choose where they came from.';
-    if (event.phase === 'play') return 'The round begins. Listen for the footsteps, then choose where they came from.';
-    if (event.phase === 'result') return 'Round complete.';
-  }
-  if (event.type === 'practice') return 'Practice footsteps. Listen and choose a direction.';
-  if (event.type === 'waiting') return `Trial ${event.trial} of ${event.of}. Listen for the footsteps.`;
-  if (event.type === 'verdict') {
-    if (event.verdict === 'hit') return `Correct. Score ${event.score}.`;
-    if (event.verdict === 'wrong') return `Wrong direction. Score ${event.score}.`;
-    return `No answer in time. Score ${event.score}.`;
-  }
-  if (event.type === 'result') return `You stopped ${event.hits} of 9. Score ${event.score}. Best streak ${event.best}.`;
-  return '';
 }
 
 function emit(event) {
@@ -161,16 +111,15 @@ function emit(event) {
     resultPanel.hidden = event.phase !== 'result';
     if (idle) {
       clearFlash();
-      resetAnnouncements('Ready. Headphones on. Press any button.');
     }
+    announcements.textContent = idle ? 'Ready. Headphones on. Press any button.' : '';
   }
   if (event.type === 'verdict') flash(event.side, event.verdict);
   if (event.type === 'result') {
     resultHeading.textContent = `You stopped ${event.hits} of 9`;
     scoreLabel.textContent = String(event.score);
+    announcements.textContent = `You stopped ${event.hits} of 9. Score ${event.score}. Best streak ${event.best}.`;
   }
-  const words = describeEvent(event);
-  if (words && !(event.type === 'phase' && event.phase === 'idle')) announce(words);
 }
 
 const game = createGame({
