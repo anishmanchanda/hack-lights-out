@@ -16,26 +16,26 @@ function randomFor(seed) {
   };
 }
 
-function shuffledSides(random) {
-  const sides = [0, 1, 2];
-
-  for (let i = sides.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(random() * (i + 1));
-    [sides[i], sides[j]] = [sides[j], sides[i]];
+function randomSides(random) {
+  while (true) {
+    const sides = Array.from({ length: 9 }, () => Math.floor(random() * 3));
+    const counts = [0, 0, 0];
+    sides.forEach((side) => { counts[side] += 1; });
+    if (counts.every((count) => count >= 2 && count <= 4)) return sides;
   }
-
-  return sides;
 }
 
 export function makeRound(seed) {
   const random = randomFor(seed);
+  const sides = randomSides(random);
   const trials = [];
 
   for (let tier = 1; tier <= 3; tier += 1) {
     const steps = tier === 3 ? 1 : 2;
     const window = tier === 3 ? 1.25 : 2;
 
-    shuffledSides(random).forEach((side) => {
+    for (let step = 0; step < 3; step += 1) {
+      const side = sides[trials.length];
       trials.push({
         side,
         at: 12 + trials.length * 4,
@@ -43,7 +43,7 @@ export function makeRound(seed) {
         window,
         tier,
       });
-    });
+    }
   }
 
   return { trials };
@@ -67,10 +67,10 @@ export function answer(state, round, i, side, t) {
   if (inWindow) {
     if (side === trial.side) {
       verdict = 'hit';
-      points = 10;
+      points = 100 + Math.round(50 * (1 - t / trial.window));
     } else {
       verdict = 'wrong';
-      points = -5;
+      points = -50;
     }
   }
 

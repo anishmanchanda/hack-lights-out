@@ -6,17 +6,20 @@ test('the same seed always creates the same round', () => {
   assert.deepEqual(makeRound(42), makeRound(42));
 });
 
-test('each tier contains every side once and seeded orders vary', () => {
+test('round-wide side counts stay between two and four and seeded orders vary', () => {
   const orders = new Set();
 
-  for (let seed = 0; seed < 200; seed += 1) {
+  for (let seed = 0; seed < 2000; seed += 1) {
     const { trials } = makeRound(seed);
     assert.equal(trials.length, 9);
     assert.deepEqual(trials.map(({ at }) => at), [12, 16, 20, 24, 28, 32, 36, 40, 44]);
 
+    const counts = [0, 0, 0];
+    trials.forEach(({ side }) => { counts[side] += 1; });
+    assert.ok(counts.every((count) => count >= 2 && count <= 4), `seed ${seed}: ${counts}`);
+
     for (let tier = 1; tier <= 3; tier += 1) {
       const tierTrials = trials.filter((trial) => trial.tier === tier);
-      assert.deepEqual(tierTrials.map(({ side }) => side).sort(), [0, 1, 2]);
       assert.deepEqual(
         tierTrials.map(({ steps, window }) => [steps, window]),
         tier === 3 ? [[1, 1.25], [1, 1.25], [1, 1.25]] : [[2, 2], [2, 2], [2, 2]],
@@ -29,7 +32,7 @@ test('each tier contains every side once and seeded orders vary', () => {
   assert.ok(orders.size >= 5);
 });
 
-test('nine hits score 90, track a best streak of nine, and summarize hit time', () => {
+test('nine hits score 900 at the window end, track a best streak of nine, and summarize hit time', () => {
   const round = makeRound(1);
   let state = start(round);
   assert.deepEqual(state, { score: 0, results: [], streak: 0, best: 0 });
@@ -38,12 +41,12 @@ test('nine hits score 90, track a best streak of nine, and summarize hit time', 
     state = answer(state, round, i, trial.side, trial.window);
   });
 
-  assert.equal(state.score, 90);
+  assert.equal(state.score, 900);
   assert.equal(state.streak, 9);
   assert.equal(state.best, 9);
   assert.equal(isOver(state, round), true);
   assert.deepEqual(summary(state), {
-    score: 90,
+    score: 900,
     hits: 9,
     wrong: 0,
     missed: 0,
@@ -52,13 +55,32 @@ test('nine hits score 90, track a best streak of nine, and summarize hit time', 
   });
 });
 
+test('speed bonus follows response time and nine instant hits reach 1350', () => {
+  const round = makeRound(2);
+  let state = start(round);
+
+  for (let i = 0; i <= 6; i += 1) {
+    state = answer(state, round, i, round.trials[i].side, 0.5);
+  }
+
+  assert.equal(state.results[0].points, 138);
+  assert.equal(state.results[6].points, 130);
+
+  state = start(round);
+  round.trials.forEach((trial, i) => {
+    state = answer(state, round, i, trial.side, 0);
+  });
+
+  assert.equal(state.score, 1350);
+});
+
 test('a wrong answer first cannot make the score negative', () => {
   const round = makeRound(8);
   const state = answer(start(round), round, 0, (round.trials[0].side + 1) % 3, 0);
 
   assert.equal(state.score, 0);
   assert.equal(state.results[0].verdict, 'wrong');
-  assert.equal(state.results[0].points, -5);
+  assert.equal(state.results[0].points, -50);
   assert.equal(state.streak, 0);
 });
 
@@ -97,17 +119,73 @@ test('round and state inputs are not changed', () => {
   assert.deepEqual(state, stateBefore);
 });
 
-test('always choosing one side scores at most 30 for every seed', () => {
-  for (let seed = 0; seed < 200; seed += 1) {
+function meanScore(makeBot) {
+  let total = 0;
+
+  for (let seed = 0; seed < 2000; seed += 1) {
     const round = makeRound(seed);
+    const bot = makeBot();
     let state = start(round);
 
     round.trials.forEach((trial, i) => {
-      state = answer(state, round, i, 1, 0);
+      const side = bot.choose(state, trial);
+      state = answer(state, round, i, side, 0.5);
+      bot.observe?.(state.results.at(-1));
     });
 
-    assert.ok(state.score <= 30, `seed ${seed} scored ${state.score}`);
+    total += state.score;
   }
+
+  return total / 2000;
+}
+
+test('always choosing the same side has a mean score at most 300', (t) => {
+  const means = [0, 1, 2].map((side) => meanScore(() => ({ choose: () => side })));
+  const mean = means.reduce((total, score) => total + score, 0) / means.length;
+
+  t.diagnostic(`always-same-side mean: ${mean.toFixed(2)}`);
+  means.forEach((score, side) => {
+    assert.ok(score <= 300, `side ${side} mean ${score.toFixed(2)} exceeds 300`);
+  });
+});
+
+test('repeating the side that was right last time has a mean score at most 300', (t) => {
+  const mean = meanScore(() => {
+    let lastRight = 0;
+    return {
+      choose: () => lastRight,
+      observe: (result) => {
+        if (result.verdict === 'hit') lastRight = result.wanted;
+      },
+    };
+  });
+
+  t.diagnostic(`repeat-last-side mean: ${mean.toFixed(2)}`);
+  assert.ok(mean <= 300, `mean ${mean.toFixed(2)} exceeds 300`);
+});
+
+test('choosing the least-seen side with lowest-side tie breaks has a mean score at most 400', (t) => {
+  const mean = meanScore(() => ({
+    choose: (state) => {
+      const counts = [0, 0, 0];
+      state.results.forEach(({ wanted }) => { counts[wanted] += 1; });
+      let leastSeen = 0;
+      for (let side = 1; side < counts.length; side += 1) {
+        if (counts[side] < counts[leastSeen]) leastSeen = side;
+      }
+      return leastSeen;
+    },
+  }));
+
+  t.diagnostic(`least-seen-side mean: ${mean.toFixed(2)}`);
+  assert.ok(mean <= 400, `mean ${mean.toFixed(2)} exceeds 400`);
+});
+
+test('always answering right at t = 0.5 has a mean score of at least 1200', (t) => {
+  const mean = meanScore(() => ({ choose: (_state, trial) => trial.side }));
+
+  t.diagnostic(`always-right mean: ${mean.toFixed(2)}`);
+  assert.ok(mean >= 1200, `mean ${mean.toFixed(2)} is below 1200`);
 });
 
 test('a summary without hits has a null average', () => {
