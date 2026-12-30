@@ -84,7 +84,7 @@ export function createGame({ clock, sound, say, seed, emit }) {
       practiceSound += 1;
     }
 
-    if (!saidReal && elapsed >= 11) {
+    if (!saidReal && elapsed >= 10.3) {
       say('real');
       saidReal = true;
     }

@@ -59,7 +59,7 @@ test('practice cues are spoken before each sound and the game can score nine per
     assert.equal(harness.spoken.at(-1), 'again');
   }
 
-  moveTo(harness, 11);
+  moveTo(harness, 10.3);
   assert.equal(harness.spoken.at(-1), 'real');
 
   for (const trial of round.trials) {
