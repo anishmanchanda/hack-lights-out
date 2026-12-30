@@ -1,16 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync } from 'node:fs';
 import { createGame } from '../src/game.js';
 import { makeRound } from '../src/round.js';
 
 function makeHarness(firstSeed = 1) {
-  const calls = { steps: [], verdict: [], tick: [], stopAll: 0 };
+  const calls = { steps: [], stepTimes: [], verdict: [], tick: [], stopAll: 0 };
   const spoken = [];
   const events = [];
   const time = { value: 0 };
   let nextSeed = firstSeed;
   const sound = {
-    steps: (...args) => calls.steps.push(args),
+    steps: (...args) => {
+      calls.steps.push(args);
+      calls.stepTimes.push(time.value);
+    },
     verdict: (...args) => calls.verdict.push(args),
     tick: (...args) => calls.tick.push(args),
     stopAll: () => { calls.stopAll += 1; },
@@ -56,7 +60,7 @@ test('practice cues are spoken before each sound and the game can score nine per
     harness.game.press(side);
     assert.equal(harness.spoken.at(-1), 'yes');
     harness.game.press((side + 1) % 3);
-    assert.equal(harness.spoken.at(-1), 'again');
+    assert.equal(harness.spoken.at(-1), 'yes');
   }
 
   moveTo(harness, 10.3);
@@ -80,7 +84,8 @@ test('practice cues are spoken before each sound and the game can score nine per
     best: 9,
     average: 0,
   });
-  assert.deepEqual(harness.spoken.slice(-2), ['stopped', '9']);
+  assert.equal(harness.spoken.at(-1), 'stopped9');
+  assert.deepEqual(harness.spoken.filter((name) => name.startsWith('stopped')), ['stopped9']);
   moveTo(harness, 52);
   assert.equal(harness.spoken.at(-1), 'over');
   assert.ok(waiting.length >= 9);
@@ -195,4 +200,103 @@ test('result presses are ignored for three seconds and accepted at the boundary'
   harness.time.value = 51;
   harness.game.press(1);
   assert.equal(phaseOf(harness), 'practice');
+});
+
+test('all spoken names in 50 rounds match clips present in voice', () => {
+  const harness = makeHarness(1000);
+  const voiceNames = new Set(
+    readdirSync(new URL('../voice/', import.meta.url)).map((file) => file.replace(/\.[^.]+$/, '')),
+  );
+  let random = 0x12345678;
+  const randomSide = () => {
+    random = (Math.imul(random, 1664525) + 1013904223) >>> 0;
+    return random % 3;
+  };
+
+  for (let round = 0; round < 50; round += 1) {
+    const startTime = round * 60;
+    harness.time.value = startTime;
+    harness.game.press(0);
+    for (let practice = 0; practice < 3; practice += 1) {
+      moveTo(harness, startTime + 2.3 + practice * 3);
+      moveTo(harness, startTime + 3 + practice * 3);
+      harness.game.press(randomSide());
+    }
+    moveTo(harness, startTime + 10.3);
+    for (const trial of makeRound(1000 + round).trials) {
+      moveTo(harness, startTime + trial.at);
+      harness.game.press(randomSide());
+    }
+    moveTo(harness, startTime + 48);
+    moveTo(harness, startTime + 52);
+    moveTo(harness, startTime + 60);
+  }
+
+  assert.equal(harness.spoken.filter((name) => name.startsWith('stopped')).length, 50);
+  assert.ok(harness.spoken.every((name) => voiceNames.has(name)));
+});
+
+test('practice and trial sounds are scheduled 150 ms ahead of their exact start', () => {
+  const harness = makeHarness(17);
+  harness.game.press(0);
+
+  for (let time = 0.016; time < 48; time += 0.016) moveTo(harness, time);
+
+  assert.ok(harness.calls.steps.length > 3);
+  assert.ok(harness.calls.steps.every(([, , when], index) => when > harness.calls.stepTimes[index]));
+  assert.equal(harness.calls.steps[0][2], 3);
+  assert.equal(harness.calls.steps[3][2], 12);
+});
+
+test('trial presses before the exact start are ignored after its sound is scheduled', () => {
+  const harness = makeHarness(23);
+  const round = makeRound(23);
+  beginPlay(harness);
+  harness.game.press(round.trials[0].side);
+
+  moveTo(harness, round.trials[1].at - 0.15);
+  harness.time.value = round.trials[1].at - 0.01;
+  harness.game.press(round.trials[1].side);
+
+  assert.equal(harness.events.filter((event) => event.type === 'verdict').length, 1);
+  harness.time.value = round.trials[1].at;
+  harness.game.press(round.trials[1].side);
+  assert.equal(harness.events.filter((event) => event.type === 'verdict').length, 2);
+});
+
+test('a 20-second freeze emits every missed verdict but plays at most one verdict sound', () => {
+  const harness = makeHarness(29);
+  harness.game.press(0);
+  moveTo(harness, 12);
+  moveTo(harness, 32);
+
+  const verdicts = harness.events.filter((event) => event.type === 'verdict');
+  assert.equal(verdicts.length, 5);
+  assert.ok(verdicts.every((event) => event.verdict === 'missed'));
+  assert.equal(harness.calls.verdict.length, 1);
+});
+
+test('practice ignores presses before sound onset and accepts only one answer per sound', () => {
+  const harness = makeHarness(31);
+  harness.game.press(0);
+
+  harness.game.press(0);
+  assert.deepEqual(harness.spoken, ['how']);
+  moveTo(harness, 2.85);
+  harness.time.value = 2.9;
+  harness.game.press(0);
+  assert.deepEqual(harness.spoken, ['how', 'left']);
+
+  harness.time.value = 3;
+  harness.game.press(1);
+  assert.equal(harness.spoken.at(-1), 'again');
+  harness.game.press(0);
+  assert.equal(harness.spoken.at(-1), 'again');
+
+  moveTo(harness, 5.85);
+  harness.time.value = 6;
+  harness.game.press(1);
+  assert.equal(harness.spoken.at(-1), 'yes');
+  harness.game.press(2);
+  assert.equal(harness.spoken.at(-1), 'yes');
 });

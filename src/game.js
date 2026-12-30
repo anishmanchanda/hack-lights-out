@@ -2,6 +2,7 @@ import { answer, makeRound, start, summary } from './round.js';
 
 const PRACTICE_SIDES = [0, 1, 2];
 const PRACTICE_WORDS = ['left', 'ahead', 'right'];
+const SOUND_LOOKAHEAD = 0.15;
 
 export function createGame({ clock, sound, say, seed, emit }) {
   let phase = 'idle';
@@ -11,6 +12,8 @@ export function createGame({ clock, sound, say, seed, emit }) {
   let practiceWord = 0;
   let practiceSound = 0;
   let practiceSide = null;
+  let practiceAt = null;
+  let practiceAnswered = false;
   let saidReal = false;
   let nextTrial = 0;
   let activeTrial = null;
@@ -29,6 +32,8 @@ export function createGame({ clock, sound, say, seed, emit }) {
     practiceWord = 0;
     practiceSound = 0;
     practiceSide = null;
+    practiceAt = null;
+    practiceAnswered = false;
     saidReal = false;
     nextTrial = 0;
     activeTrial = null;
@@ -42,6 +47,8 @@ export function createGame({ clock, sound, say, seed, emit }) {
     practiceWord = 0;
     practiceSound = 0;
     practiceSide = null;
+    practiceAt = null;
+    practiceAnswered = false;
     saidReal = false;
     nextTrial = 0;
     activeTrial = null;
@@ -50,11 +57,11 @@ export function createGame({ clock, sound, say, seed, emit }) {
     say('how');
   }
 
-  function lockTrial(index, side, elapsed, now) {
+  function lockTrial(index, side, elapsed, now, playVerdict = true) {
     const trial = round.trials[index];
     state = answer(state, round, index, side, elapsed);
     const result = state.results[index];
-    sound.verdict(result.verdict, now);
+    if (playVerdict) sound.verdict(result.verdict, now);
     emit({
       type: 'verdict',
       trial: index + 1,
@@ -75,10 +82,12 @@ export function createGame({ clock, sound, say, seed, emit }) {
       practiceWord += 1;
     }
 
-    while (practiceSound < PRACTICE_SIDES.length && elapsed >= 3 + practiceSound * 3) {
+    while (practiceSound < PRACTICE_SIDES.length && elapsed >= 3 + practiceSound * 3 - SOUND_LOOKAHEAD) {
       const index = practiceSound;
       const at = 3 + index * 3;
       practiceSide = PRACTICE_SIDES[index];
+      practiceAt = at;
+      practiceAnswered = false;
       emit({ type: 'practice', index });
       sound.steps(practiceSide, 1, startedAt + at);
       practiceSound += 1;
@@ -91,16 +100,19 @@ export function createGame({ clock, sound, say, seed, emit }) {
   }
 
   function processTrials(elapsed, now) {
+    let playedVerdict = false;
+
     while (nextTrial < round.trials.length) {
       const index = nextTrial;
       const trial = round.trials[index];
       const at = trial.at;
       const ends = at + trial.window;
 
-      if (elapsed < at) return;
+      if (elapsed < at - SOUND_LOOKAHEAD) return;
 
       if (elapsed > ends) {
-        lockTrial(index, null, null, now);
+        lockTrial(index, null, null, now, !playedVerdict);
+        playedVerdict = true;
         continue;
       }
 
@@ -125,14 +137,13 @@ export function createGame({ clock, sound, say, seed, emit }) {
 
     if (elapsed < 12) processPractice(elapsed);
 
-    if (elapsed >= 12 && phase === 'practice') setPhase('play');
+    if (elapsed >= round.trials[0].at - SOUND_LOOKAHEAD && phase === 'practice') setPhase('play');
     if (phase === 'play') processTrials(elapsed, now);
 
     if (elapsed >= 48 && phase === 'play') {
       setPhase('result');
       const result = summary(state);
-      say('stopped');
-      say(String(result.hits));
+      say(`stopped${result.hits}`);
       emit({ type: 'result', ...result });
     }
 
@@ -155,7 +166,9 @@ export function createGame({ clock, sound, say, seed, emit }) {
     }
 
     if (phase === 'practice') {
+      if (practiceSide === null || practiceAt === null || now < startedAt + practiceAt || practiceAnswered) return;
       say(side === practiceSide ? 'yes' : 'again');
+      practiceAnswered = true;
       return;
     }
 
