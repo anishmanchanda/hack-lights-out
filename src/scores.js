@@ -1,0 +1,124 @@
+const STORAGE_KEY = 'lights-out-scores';
+const COLORS = [
+  'Amber', 'Azure', 'Cobalt', 'Coral', 'Crimson', 'Emerald', 'Indigo', 'Ivory',
+  'Jade', 'Lavender', 'Marigold', 'Onyx', 'Scarlet', 'Silver', 'Teal', 'Violet',
+];
+const ANIMALS = [
+  'Heron', 'Badger', 'Otter', 'Falcon', 'Lynx', 'Robin', 'Tiger', 'Dolphin',
+  'Koala', 'Fox', 'Panda', 'Raven', 'Turtle', 'Wolf', 'Mantis', 'Sparrow',
+];
+
+function localDateKey(date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function localDateFor(key) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) return null;
+  const [year, month, day] = key.split('-').map(Number);
+  const date = new Date(year, month - 1, day, 12);
+  return localDateKey(date) === key ? date : null;
+}
+
+function getDate(now) {
+  const value = typeof now === 'function' ? now() : now;
+  const date = value instanceof Date ? new Date(value.getTime()) : new Date(value ?? Date.now());
+  return Number.isNaN(date.getTime()) ? new Date() : date;
+}
+
+function validEntry(entry) {
+  return entry && typeof entry.name === 'string' && entry.name.length > 0
+    && Number.isFinite(entry.score) && entry.score > 0
+    && Number.isInteger(entry.hits) && entry.hits >= 0 && entry.hits <= 9
+    && typeof entry.at === 'string' && Number.isFinite(Date.parse(entry.at));
+}
+
+function read(storage) {
+  try {
+    const raw = storage?.getItem(STORAGE_KEY);
+    const saved = JSON.parse(raw ?? '{}');
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) return { data: {}, changed: true };
+    const data = Object.fromEntries(Object.entries(saved)
+      .filter(([, entries]) => Array.isArray(entries))
+      .map(([date, entries]) => [date, entries.filter(validEntry).map((entry) => ({ ...entry }))]));
+    return { data, changed: JSON.stringify(saved) !== JSON.stringify(data) };
+  } catch {
+    return { data: {}, changed: true };
+  }
+}
+
+function keepRecent(data, today) {
+  const end = localDateFor(today);
+  if (!end) return {};
+  const start = new Date(end.getTime());
+  start.setDate(start.getDate() - 6);
+  return Object.fromEntries(Object.entries(data).filter(([key]) => {
+    const date = localDateFor(key);
+    return date && date >= start && date <= end;
+  }));
+}
+
+function order(entries) {
+  return [...entries].sort((a, b) => b.score - a.score || Date.parse(a.at) - Date.parse(b.at));
+}
+
+function makeName(entries) {
+  const used = new Set(entries.map((entry) => entry.name));
+  for (let index = 0; index < COLORS.length * ANIMALS.length; index += 1) {
+    const name = `${COLORS[index % COLORS.length]} ${ANIMALS[Math.floor(index / COLORS.length)]}`;
+    if (!used.has(name)) return name;
+  }
+  return `${COLORS[entries.length % COLORS.length]} ${ANIMALS[Math.floor(entries.length / COLORS.length) % ANIMALS.length]}`;
+}
+
+export function openScores(storage, now = () => new Date()) {
+  let today = localDateKey(getDate(now));
+  const saved = read(storage);
+  let data = keepRecent(saved.data, today);
+
+  function save() {
+    try { storage?.setItem(STORAGE_KEY, JSON.stringify(data)); } catch {}
+  }
+
+  function refreshDay() {
+    const current = localDateKey(getDate(now));
+    if (current !== today) {
+      today = current;
+      data = keepRecent(data, today);
+      save();
+    }
+  }
+
+  if (saved.changed || JSON.stringify(saved.data) !== JSON.stringify(data)) save();
+
+  function top() {
+    refreshDay();
+    return order(data[today] ?? []).slice(0, 10).map((entry) => ({ ...entry }));
+  }
+
+  function all() {
+    refreshDay();
+    return order(data[today] ?? []).map((entry) => ({ ...entry }));
+  }
+
+  function add(score, hits) {
+    refreshDay();
+    if (!Number.isFinite(score) || score <= 0 || !Number.isInteger(hits) || hits < 0 || hits > 9) {
+      return { entry: null, place: null };
+    }
+
+    const entries = data[today] ?? (data[today] = []);
+    const entry = { name: makeName(entries), score, hits, at: getDate(now).toISOString() };
+    entries.push(entry);
+    save();
+    const place = order(entries).indexOf(entry) + 1;
+    return { entry: { ...entry }, place: place <= 10 ? place : null };
+  }
+
+  function clear() {
+    refreshDay();
+    delete data[today];
+    save();
+  }
+
+  return { add, top, all, clear };
+}

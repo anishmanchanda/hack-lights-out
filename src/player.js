@@ -1,5 +1,6 @@
 import { createGame } from './game.js';
 import { makeSound } from './sound.js';
+import { openScores } from './scores.js';
 
 const buttons = [...document.querySelectorAll('.choice')];
 const intro = document.querySelector('#intro');
@@ -13,6 +14,12 @@ const voiceNames = [
   'stopped6', 'stopped7', 'stopped8', 'stopped9', 'yes',
 ];
 
+const SCORE_STORAGE_KEY = 'lights-out-scores';
+const VOLUME_STORAGE_KEY = 'lights-out-volume';
+const DEFAULT_VOLUME = 1;
+let storage = null;
+try { storage = window.localStorage; } catch {}
+let scores = openScores(storage, () => new Date());
 const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('lights-out');
 const heldKeys = new Set();
 const heldGamepadButtons = new Set();
@@ -22,7 +29,19 @@ let voiceBuffers = null;
 let voiceSource = null;
 let voiceVersion = 0;
 let flashTimer = null;
+let bestTimer = null;
 let frameId = null;
+
+function readVolume() {
+  try {
+    const saved = storage?.getItem(VOLUME_STORAGE_KEY);
+    if (saved === null || saved === undefined) return DEFAULT_VOLUME;
+    const volume = Number(saved);
+    return Number.isFinite(volume) ? Math.max(0, Math.min(1, volume)) : DEFAULT_VOLUME;
+  } catch {
+    return DEFAULT_VOLUME;
+  }
+}
 
 function stopVoice() {
   voiceVersion += 1;
@@ -42,6 +61,7 @@ function startAudio() {
   if (!AudioContextClass) return;
   audioContext = new AudioContextClass();
   soundEngine = makeSound(audioContext);
+  soundEngine.setVolume(readVolume());
   if (audioContext.state === 'suspended') audioContext.resume().catch(() => {});
   voiceBuffers = new Map(voiceNames.map((name) => [
     name,
@@ -64,7 +84,7 @@ function say(name) {
     if (!buffer || version !== voiceVersion || !audioContext) return;
     const source = audioContext.createBufferSource();
     source.buffer = buffer;
-    source.connect(audioContext.destination);
+    source.connect(soundEngine.outputGain);
     source.onended = () => {
       if (voiceSource === source) voiceSource = null;
     };
@@ -104,8 +124,25 @@ function flash(side, verdict) {
 }
 
 function emit(event) {
+  if (event.type === 'result') {
+    const hadPreviousScore = scores.top().length > 0;
+    const result = scores.add(event.score, event.hits);
+    event.entry = result.entry;
+    event.place = result.place;
+    event.leaderboard = scores.top();
+    if (result.place === 1 && hadPreviousScore) {
+      bestTimer = window.setTimeout(() => {
+        bestTimer = null;
+        say('best');
+      }, 1800);
+    }
+  }
   channel?.postMessage(event);
   if (event.type === 'phase') {
+    if (event.phase !== 'result' && bestTimer !== null) {
+      window.clearTimeout(bestTimer);
+      bestTimer = null;
+    }
     const idle = event.phase === 'idle';
     intro.hidden = !idle;
     resultPanel.hidden = event.phase !== 'result';
@@ -116,11 +153,20 @@ function emit(event) {
   }
   if (event.type === 'verdict') flash(event.side, event.verdict);
   if (event.type === 'result') {
-    resultHeading.textContent = `You stopped ${event.hits} of 9`;
-    scoreLabel.textContent = String(event.score);
-    announcements.textContent = `You stopped ${event.hits} of 9. Score ${event.score}. Best streak ${event.best}.`;
+    resultHeading.textContent = event.entry
+      ? `${event.entry.name} — ${event.place ? `#${event.place}` : 'outside the top ten'}`
+      : `You stopped ${event.hits} of 9`;
+    scoreLabel.textContent = `${event.score} · ${event.hits}/9`;
+    announcements.textContent = event.entry
+      ? `${event.entry.name}. ${event.place ? `Place ${event.place}.` : 'Not in today’s top ten.'} Score ${event.score}. Best streak ${event.best}.`
+      : `You stopped ${event.hits} of 9. Score ${event.score}; no score saved. Best streak ${event.best}.`;
   }
 }
+
+window.addEventListener('storage', (event) => {
+  if (event.key === VOLUME_STORAGE_KEY) soundEngine?.setVolume(readVolume());
+  if (event.key === SCORE_STORAGE_KEY) scores = openScores(storage, () => new Date());
+});
 
 const game = createGame({
   clock: { now: () => audioContext?.currentTime ?? 0 },

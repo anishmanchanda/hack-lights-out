@@ -1,3 +1,5 @@
+import { openScores } from './scores.js';
+
 const SIDES = [0, 1, 2];
 const EMPTY_MARKS = () => Array(9).fill('empty');
 const VERDICT_WORDS = {
@@ -92,13 +94,14 @@ export function next(view, event) {
   }
 
   if (event.type === 'result') {
-    const entry = {
+    const entry = event.entry ?? {
       score: Number.isFinite(event.score) ? event.score : current.score ?? 0,
       hits: Number.isFinite(event.hits) ? event.hits : 0,
     };
-    const leaderboard = [...(current.leaderboard ?? []), entry]
-      .sort((a, b) => b.score - a.score)
-      .slice(0, 10);
+    const authoritativeBoard = Array.isArray(event.leaderboard);
+    const leaderboard = authoritativeBoard
+      ? event.leaderboard
+      : [...(current.leaderboard ?? []), entry].sort((a, b) => b.score - a.score).slice(0, 10);
     const rank = leaderboard.indexOf(entry);
 
     return {
@@ -108,7 +111,8 @@ export function next(view, event) {
       scoreFrom: 0,
       score: entry.score,
       hits: entry.hits,
-      place: rank >= 0 && rank < 10 ? rank + 1 : null,
+      place: event.place !== undefined ? event.place : rank >= 0 && rank < 10 ? rank + 1 : null,
+      entry: event.entry ?? null,
       leaderboard,
     };
   }
@@ -124,37 +128,17 @@ if (canvas) {
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const VERDICT_MS = 1600;
   const IDLE_MS = 90000;
-  const DAY_KEY = `lights-out-top-ten-${localDateKey()}`;
-
-  let view = initialView(readLeaderboard());
+  const SCORE_STORAGE_KEY = 'lights-out-scores';
+  let storage = null;
+  try { storage = window.localStorage; } catch {}
+  let scores = openScores(storage, () => new Date());
+  let view = initialView(scores.top());
   let verdictTimer = null;
   let idleTimer = null;
   let frameId = null;
   let verdictStartedAt = 0;
   let waitingStartedAt = 0;
   let resultStartedAt = 0;
-
-  function localDateKey() {
-    const now = new Date();
-    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  }
-
-  function readLeaderboard() {
-    try {
-      const saved = JSON.parse(localStorage.getItem(DAY_KEY) ?? '[]');
-      if (!Array.isArray(saved)) return [];
-      return saved
-        .filter((entry) => entry && Number.isFinite(entry.score) && Number.isFinite(entry.hits))
-        .sort((a, b) => b.score - a.score)
-        .slice(0, 10);
-    } catch {
-      return [];
-    }
-  }
-
-  function saveLeaderboard() {
-    try { localStorage.setItem(DAY_KEY, JSON.stringify(view.leaderboard)); } catch {}
-  }
 
   function fitCanvas() {
     const ratio = window.devicePixelRatio || 1;
@@ -167,10 +151,7 @@ if (canvas) {
     view = next(view, event);
     if (event.type === 'verdict') verdictStartedAt = performance.now();
     if (event.type === 'waiting') waitingStartedAt = performance.now();
-    if (event.type === 'result') {
-      resultStartedAt = performance.now();
-      saveLeaderboard();
-    }
+    if (event.type === 'result') resultStartedAt = performance.now();
     if (event.type === 'phase' && event.phase === 'idle') {
       verdictStartedAt = 0;
       waitingStartedAt = 0;
@@ -178,6 +159,13 @@ if (canvas) {
     }
     paint();
   }
+
+  window.addEventListener('storage', (event) => {
+    if (event.key !== SCORE_STORAGE_KEY) return;
+    scores = openScores(storage, () => new Date());
+    view = { ...view, leaderboard: scores.top() };
+    paint();
+  });
 
   function clearTimer(timer) {
     if (timer !== null) clearTimeout(timer);
@@ -510,7 +498,8 @@ function drawResult(ctx, view, now, reducedMotion) {
   ctx.fillText(`${view.hits ?? 0} of 9 stopped`, 640, 300);
   ctx.fillStyle = '#70e3f0';
   ctx.font = '700 26px system-ui, sans-serif';
-  if (view.place !== null) ctx.fillText(`TODAY'S TOP TEN · #${view.place}`, 640, 345);
+  if (view.entry && view.place !== null) ctx.fillText(`${view.entry.name} · TODAY'S TOP TEN #${view.place}`, 640, 345);
+  else if (view.entry) ctx.fillText(`${view.entry.name} · OUTSIDE TODAY'S TOP TEN`, 640, 345);
 }
 
 function drawIdle(ctx, view, now, reducedMotion) {
@@ -541,7 +530,7 @@ function drawLeaderboard(ctx, entries = [], y, lineHeight) {
   }
   for (let index = 0; index < Math.min(entries.length, 10); index += 1) {
     ctx.fillStyle = index === 0 ? '#f4f5c2' : '#d4dfe2';
-    ctx.fillText(`${String(index + 1).padStart(2, '0')}     ${entries[index].score}     ·     ${entries[index].hits}/9`, 640, y + index * lineHeight + 20);
+    ctx.fillText(`${String(index + 1).padStart(2, '0')}  ${entries[index].name}  ·  ${entries[index].score}  ·  ${entries[index].hits}/9`, 640, y + index * lineHeight + 20);
   }
 }
 

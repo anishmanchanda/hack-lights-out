@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#05080d">
+    <title>Lights Out — Staff</title>
+    <style>
+      :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #080d13; color: #eef5f6; }
+      * { box-sizing: border-box; }
+      body { max-width: 760px; margin: 0 auto; padding: 2rem 1rem; }
+      h1 { margin-top: 0; }
+      section { margin: 1.5rem 0; padding: 1rem; border: 1px solid #344550; border-radius: 0.75rem; }
+      h2 { margin: 0 0 0.75rem; font-size: 1.2rem; }
+      li { margin: 0.45rem 0; }
+      button, input { font: inherit; }
+      button { min-height: 2.75rem; margin: 0.25rem 0.5rem 0.25rem 0; padding: 0.5rem 0.9rem; border: 1px solid #8ce7ed; border-radius: 0.4rem; background: #101c24; color: inherit; cursor: pointer; }
+      button:focus-visible, input:focus-visible { outline: 3px solid #ffeb3b; outline-offset: 3px; }
+      label { display: block; margin-bottom: 0.5rem; }
+      input[type="range"] { width: min(100%, 28rem); vertical-align: middle; }
+      #volume-value { display: inline-block; min-width: 3.5rem; margin-left: 0.5rem; }
+      #scores { padding-left: 2rem; }
+      #scores li { padding-left: 0.25rem; }
+      #status { min-height: 1.5em; color: #9de8ef; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Staff</h1>
+      <section aria-labelledby="instructions-heading">
+        <h2 id="instructions-heading">Instructions</h2>
+        <ol>
+          <li>Give the player headphones.</li>
+          <li>Open the crowd display in its own window.</li>
+          <li>Set a comfortable game volume.</li>
+          <li>Check both ears before each player.</li>
+          <li>Clear today’s scores only when needed.</li>
+        </ol>
+      </section>
+      <section aria-labelledby="sound-heading">
+        <h2 id="sound-heading">Sound check</h2>
+        <label for="volume">Game volume</label>
+        <input id="volume" type="range" min="0" max="1" step="0.01">
+        <output id="volume-value" for="volume">100%</output>
+        <div>
+          <button id="check-left" type="button">Check left ear</button>
+          <button id="check-right" type="button">Check right ear</button>
+        </div>
+      </section>
+      <section aria-labelledby="scores-heading">
+        <h2 id="scores-heading">Today’s scores</h2>
+        <ol id="scores" aria-label="Today's scores" aria-live="polite"></ol>
+        <button id="clear-today" type="button">Clear today</button>
+      </section>
+      <p id="status" role="status" aria-live="polite"></p>
+    </main>
+    <script type="module" src="src/staff.js"></script>
+  </body>
+</html>

@@ -6,11 +6,13 @@ export function makeSound(ctx, random = Math.random) {
   const sharedNodes = new Map();
   const master = ctx.createGain();
   const limiter = ctx.createDynamicsCompressor();
+  const outputGain = ctx.createGain();
   master.gain.value = 0.8;
+  outputGain.gain.value = 1;
   limiter.threshold.value = -1;
   limiter.knee.value = 0; limiter.ratio.value = 20;
   limiter.attack.value = 0.003; limiter.release.value = 0.1;
-  master.connect(limiter); limiter.connect(ctx.destination);
+  master.connect(limiter); limiter.connect(outputGain); outputGain.connect(ctx.destination);
 
   function track(node) { nodes.push(node); return node; }
 
@@ -148,5 +150,9 @@ export function makeSound(ctx, random = Math.random) {
     sharedNodes.clear();
   }
 
-  return { steps, verdict, tick, stopAll, active: () => sources.length };
+  function setVolume(value) {
+    outputGain.gain.value = Math.max(0, Math.min(1, Number.isFinite(value) ? value : 1));
+  }
+
+  return { steps, verdict, tick, stopAll, setVolume, outputGain, active: () => sources.length };
 }
