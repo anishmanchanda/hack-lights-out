@@ -18,6 +18,7 @@ const voiceNames = [
 ];
 
 const SCORE_STORAGE_KEY = 'lights-out-scores';
+const SIDES_STORAGE_KEY = 'lights-out-sides';
 const VOLUME_STORAGE_KEY = 'lights-out-volume';
 const DEFAULT_VOLUME = 1;
 let storage = null;
@@ -137,6 +138,8 @@ function resultSentence(event) {
 function emit(event) {
   if (event.type === 'result') {
     const hadPreviousScore = scores.top().length > 0;
+    scores.addSides(event.hits + event.wrong > 0 ? event.sides : []);
+    event.today = scores.sidesToday();
     const result = scores.add(event.score, event.hits);
     event.entry = result.entry;
     event.place = result.place;
@@ -191,7 +194,9 @@ function emit(event) {
 
 window.addEventListener('storage', (event) => {
   if (event.key === VOLUME_STORAGE_KEY) soundEngine?.setVolume(readVolume());
-  if (event.key === SCORE_STORAGE_KEY) scores = openScores(storage, () => new Date());
+  if (event.key === SCORE_STORAGE_KEY || event.key === SIDES_STORAGE_KEY) {
+    scores = openScores(storage, () => new Date());
+  }
 });
 
 const game = createGame({

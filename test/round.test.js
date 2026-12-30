@@ -53,14 +53,13 @@ test('nine hits score 900 at the window end, track a best streak of nine, and su
     best: 9,
     average: 1.75,
     sides: [0, 1, 2].map((side) => ({
-      wanted: round.trials.filter((trial) => trial.side === side).length,
       came: round.trials.filter((trial) => trial.side === side).length,
       stopped: round.trials.filter((trial) => trial.side === side).length,
       average: round.trials.filter((trial) => trial.side === side)
         .reduce((total, trial) => total + trial.window, 0)
         / round.trials.filter((trial) => trial.side === side).length,
     })),
-    blind: 2,
+    blind: null,
   });
 });
 
@@ -79,9 +78,9 @@ test('summary counts guesses and arrivals and chooses the side with the fewest s
   });
 
   assert.deepEqual(result.sides, [
-    { wanted: 0, came: 2, stopped: 0, average: null },
-    { wanted: 2, came: 2, stopped: 1, average: 0.4 },
-    { wanted: 3, came: 2, stopped: 2, average: 0.4 },
+    { came: 2, stopped: 0, average: null },
+    { came: 2, stopped: 1, average: 0.4 },
+    { came: 2, stopped: 2, average: 0.4 },
   ]);
   assert.equal(result.blind, 0);
 });
@@ -103,17 +102,18 @@ test('a tied stop rate chooses the slowest side, with no hits counting as slowes
   assert.equal(result.blind, 1);
 });
 
-test('a perfect round with identical side averages has no blind spot', () => {
+test('a perfect round has no blind spot even with different side averages', () => {
   const round = makeRound(44);
   let state = start(round);
   round.trials.forEach((trial, i) => {
-    state = answer(state, round, i, trial.side, 0.5);
+    state = answer(state, round, i, trial.side, i / 10);
   });
 
   const result = summary(state);
   assert.equal(result.hits, 9);
   assert.equal(result.blind, null);
-  assert.ok(result.sides.every(({ came, stopped, average }) => came === stopped && average === 0.5));
+  assert.ok(result.sides.every(({ came, stopped }) => came === stopped));
+  assert.ok(new Set(result.sides.map(({ average }) => average)).size > 1);
 });
 
 test('speed bonus follows response time and nine instant hits reach 1350', () => {
@@ -258,9 +258,9 @@ test('a summary without hits has a null average', () => {
     best: 0,
     average: null,
     sides: [
-      { wanted: 0, came: 0, stopped: 0, average: null },
-      { wanted: 0, came: 0, stopped: 0, average: null },
-      { wanted: 0, came: 0, stopped: 0, average: null },
+      { came: 0, stopped: 0, average: null },
+      { came: 0, stopped: 0, average: null },
+      { came: 0, stopped: 0, average: null },
     ],
     blind: null,
   });
@@ -276,7 +276,7 @@ test('a completed round without any answers has no blind side', () => {
   const result = summary(state);
   assert.equal(result.hits, 0);
   assert.equal(result.blind, null);
-  assert.ok(result.sides.every(({ wanted, came, stopped, average }) => (
-    wanted === 0 && came > 0 && stopped === 0 && average === null
+  assert.ok(result.sides.every(({ came, stopped, average }) => (
+    came > 0 && stopped === 0 && average === null
   )));
 });

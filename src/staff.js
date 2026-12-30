@@ -1,11 +1,13 @@
 import { openScores } from './scores.js';
 
 const SCORE_STORAGE_KEY = 'lights-out-scores';
+const SIDES_STORAGE_KEY = 'lights-out-sides';
 const VOLUME_STORAGE_KEY = 'lights-out-volume';
 const DEFAULT_VOLUME = 1;
 const volume = document.querySelector('#volume');
 const volumeValue = document.querySelector('#volume-value');
 const scoresList = document.querySelector('#scores');
+const sideTotals = document.querySelector('#side-totals');
 const status = document.querySelector('#status');
 let storage = null;
 try { storage = window.localStorage; } catch {}
@@ -48,6 +50,29 @@ function showScores() {
     row.textContent = `${entry.name} — ${entry.score} points — ${entry.hits}/9`;
     scoresList.append(row);
   }
+}
+
+function showSideTotals() {
+  const totals = scores.sidesToday();
+  const body = sideTotals.querySelector('tbody');
+  body.replaceChildren();
+  ['LEFT', 'AHEAD', 'RIGHT'].forEach((direction, side) => {
+    const row = document.createElement('tr');
+    const values = [
+      direction,
+      totals.came[side],
+      totals.stopped[side],
+      totals.came[side] ? `${Math.round(totals.stopped[side] / totals.came[side] * 100)}%` : '—',
+      totals.players,
+    ];
+    values.forEach((value, index) => {
+      const cell = document.createElement(index === 0 ? 'th' : 'td');
+      if (index === 0) cell.scope = 'row';
+      cell.textContent = String(value);
+      row.append(cell);
+    });
+    body.append(row);
+  });
 }
 
 function setVolume(value) {
@@ -146,16 +171,19 @@ document.querySelector('#clear-today').addEventListener('click', () => {
   if (!window.confirm('Clear today’s scores?')) return;
   scores.clear();
   showScores();
+  showSideTotals();
   status.textContent = 'Today’s scores cleared.';
 });
 
 window.addEventListener('storage', (event) => {
   if (event.key === VOLUME_STORAGE_KEY) showVolume();
-  if (event.key === SCORE_STORAGE_KEY) {
+  if (event.key === SCORE_STORAGE_KEY || event.key === SIDES_STORAGE_KEY) {
     scores = openScores(storage, () => new Date());
     showScores();
+    showSideTotals();
   }
 });
 
 showVolume();
 showScores();
+showSideTotals();

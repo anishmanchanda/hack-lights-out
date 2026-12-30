@@ -59,6 +59,17 @@ body {
   font-weight: 650;
 }
 
+.intro #crowd-link {
+  margin-top: 0.75rem;
+  color: #bfc7ca;
+  font-size: 0.95rem;
+}
+
+.intro #crowd-link:focus-visible {
+  outline: 3px solid #ffeb3b;
+  outline-offset: 4px;
+}
+
 .result strong {
   font-size: 1.25em;
 }

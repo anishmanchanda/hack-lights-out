@@ -109,12 +109,22 @@ test('clear removes only today and preserves yesterday', () => {
   const yesterday = new Date(2026, 11, 29, 12);
   const today = new Date(2026, 11, 30, 12);
   openScores(storage, () => yesterday).add(100, 3);
+  openScores(storage, () => yesterday).addSides([
+    { came: 1, stopped: 0 }, { came: 1, stopped: 1 }, { came: 0, stopped: 0 },
+  ]);
   const scores = openScores(storage, () => today);
   scores.add(200, 5);
+  scores.addSides([
+    { came: 1, stopped: 1 }, { came: 1, stopped: 0 }, { came: 0, stopped: 0 },
+  ]);
   scores.clear();
 
   assert.deepEqual(scores.top(), []);
+  assert.deepEqual(scores.sidesToday(), { players: 0, came: [0, 0, 0], stopped: [0, 0, 0] });
   assert.equal(openScores(storage, () => yesterday).top()[0].score, 100);
+  assert.deepEqual(openScores(storage, () => yesterday).sidesToday(), {
+    players: 1, came: [1, 1, 0], stopped: [0, 1, 0],
+  });
 });
 
 test('a zero score is not saved', () => {
@@ -122,4 +132,64 @@ test('a zero score is not saved', () => {
 
   assert.deepEqual(scores.add(0, 0), { entry: null, place: null });
   assert.deepEqual(scores.top(), []);
+});
+
+test('daily side totals add across answered rounds and survive reopening scores', () => {
+  const storage = makeStorage();
+  const now = () => new Date(2026, 11, 30, 12);
+  const scores = openScores(storage, now);
+  scores.addSides([
+    { came: 2, stopped: 1 }, { came: 1, stopped: 1 }, { came: 1, stopped: 0 },
+  ]);
+  assert.equal(scores.add(0, 0).entry, null);
+  scores.addSides([
+    { came: 1, stopped: 0 }, { came: 2, stopped: 1 }, { came: 1, stopped: 1 },
+  ]);
+
+  const expected = { players: 2, came: [3, 3, 2], stopped: [1, 2, 1] };
+  assert.deepEqual(scores.sidesToday(), expected);
+  assert.deepEqual(JSON.parse(storage.values.get('lights-out-sides')), {
+    '2026-12-30': expected,
+  });
+  assert.deepEqual(openScores(storage, now).sidesToday(), expected);
+});
+
+test('daily side totals keep only today and the previous six local dates', () => {
+  const storage = makeStorage({
+    'lights-out-sides': JSON.stringify({
+      '2026-12-23': { players: 1, came: [1, 1, 1], stopped: [0, 0, 0] },
+      '2026-12-24': { players: 2, came: [2, 2, 2], stopped: [1, 1, 1] },
+      '2026-12-30': { players: 3, came: [3, 3, 3], stopped: [2, 2, 2] },
+      '2026-12-31': { players: 4, came: [4, 4, 4], stopped: [3, 3, 3] },
+    }),
+  });
+
+  const scores = openScores(storage, () => new Date(2026, 11, 30, 12));
+
+  assert.deepEqual(scores.sidesToday(), { players: 3, came: [3, 3, 3], stopped: [2, 2, 2] });
+  assert.deepEqual(Object.keys(JSON.parse(storage.values.get('lights-out-sides'))), ['2026-12-24', '2026-12-30']);
+});
+
+test('broken side data is empty and a round with no answers is not counted', () => {
+  const storage = makeStorage({ 'lights-out-sides': '{not json' });
+  const scores = openScores(storage, makeClock().now);
+
+  assert.deepEqual(scores.sidesToday(), { players: 0, came: [0, 0, 0], stopped: [0, 0, 0] });
+  scores.addSides([]);
+  assert.deepEqual(scores.sidesToday(), { players: 0, came: [0, 0, 0], stopped: [0, 0, 0] });
+  scores.addSides(null);
+  assert.deepEqual(scores.sidesToday(), { players: 0, came: [0, 0, 0], stopped: [0, 0, 0] });
+});
+
+test('side totals stay usable when storage reads and writes fail', () => {
+  const storage = {
+    getItem() { throw new Error('unavailable'); },
+    setItem() { throw new Error('full'); },
+  };
+  const scores = openScores(storage, makeClock().now);
+
+  assert.doesNotThrow(() => scores.addSides([
+    { came: 1, stopped: 0 }, { came: 0, stopped: 0 }, { came: 0, stopped: 0 },
+  ]));
+  assert.deepEqual(scores.sidesToday(), { players: 1, came: [1, 0, 0], stopped: [0, 0, 0] });
 });

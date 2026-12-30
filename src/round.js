@@ -97,7 +97,6 @@ export function summary(state) {
     const came = state.results.filter((result) => result.wanted === side);
     const stopped = came.filter((result) => result.verdict === 'hit');
     return {
-      wanted: state.results.filter((result) => result.side === side).length,
       came: came.length,
       stopped: stopped.length,
       average: stopped.length
@@ -111,7 +110,7 @@ export function summary(state) {
   let blind = null;
   const hasAnswer = state.results.some(({ side }) => side === 0 || side === 1 || side === 2);
 
-  if (hasAnswer && blindCandidates.length) {
+  if (hits.length < 9 && hasAnswer && blindCandidates.length) {
     const lowestRate = Math.min(...blindCandidates.map((side) => side.stopped / side.came));
     const tied = blindCandidates.filter((side) => side.stopped / side.came === lowestRate);
     const highestAverage = Math.max(...tied.map((side) => side.average ?? Infinity));

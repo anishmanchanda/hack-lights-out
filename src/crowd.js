@@ -1,6 +1,7 @@
 import { openScores } from './scores.js';
 
 const SIDES = [0, 1, 2];
+const SIDE_NAMES = ['LEFT', 'AHEAD', 'RIGHT'];
 const EMPTY_MARKS = () => Array(9).fill('empty');
 const VERDICT_WORDS = {
   hit: 'BLOCKED',
@@ -14,7 +15,7 @@ const EMPTY_DRAW_STATE = Object.freeze({
   reducedMotion: false,
 });
 
-function initialView(leaderboard = []) {
+function initialView(leaderboard = [], today = { players: 0, came: [0, 0, 0], stopped: [0, 0, 0] }) {
   return {
     screen: 'idle',
     message: 'Lights Out',
@@ -29,7 +30,27 @@ function initialView(leaderboard = []) {
     hits: 0,
     place: null,
     leaderboard,
+    today,
   };
+}
+
+export function blindSpotLine(today) {
+  if (!today || !Number.isInteger(today.players) || today.players < 5) return null;
+  let blind = -1;
+  let lowestRate = Infinity;
+  for (const side of SIDES) {
+    const came = today.came?.[side];
+    const stopped = today.stopped?.[side];
+    if (!Number.isInteger(came) || came <= 0 || !Number.isInteger(stopped) || stopped < 0 || stopped > came) continue;
+    const rate = stopped / came;
+    if (rate < lowestRate) {
+      blind = side;
+      lowestRate = rate;
+    }
+  }
+  if (blind < 0) return null;
+  const gotPast = Math.round(100 * (1 - lowestRate));
+  return `Today's blind spot: ${SIDE_NAMES[blind]}. ${gotPast}% got past ${today.players} players.`;
 }
 
 function scoreMark(verdict) {
@@ -47,11 +68,11 @@ export function next(view, event) {
   if (!event || typeof event !== 'object') return current;
 
   if (event.type === 'phase' && event.phase === 'idle') {
-    return initialView(current.leaderboard ?? []);
+    return initialView(current.leaderboard ?? [], current.today);
   }
 
   if (event.type === 'phase' && event.phase === 'practice') {
-    return { ...initialView(current.leaderboard ?? []), screen: 'practice', message: 'Get ready' };
+    return { ...initialView(current.leaderboard ?? [], current.today), screen: 'practice', message: 'Get ready' };
   }
 
   if (event.type === 'waiting') {
@@ -126,6 +147,7 @@ export function next(view, event) {
       place: event.place !== undefined ? event.place : rank >= 0 && rank < 10 ? rank + 1 : null,
       entry: event.entry ?? null,
       leaderboard,
+      today: event.today ?? current.today,
     };
   }
 
@@ -140,6 +162,7 @@ if (canvas) {
   const VERDICT_MS = 1600;
   const IDLE_MS = 90000;
   const SCORE_STORAGE_KEY = 'lights-out-scores';
+  const SIDES_STORAGE_KEY = 'lights-out-sides';
   const drawState = {
     waitingStartedAt: 0,
     verdictStartedAt: 0,
@@ -149,7 +172,7 @@ if (canvas) {
   let storage = null;
   try { storage = window.localStorage; } catch {}
   let scores = openScores(storage, () => new Date());
-  let view = initialView(scores.top());
+  let view = initialView(scores.top(), scores.sidesToday());
   let verdictTimer = null;
   let idleTimer = null;
   let frameId = null;
@@ -175,9 +198,9 @@ if (canvas) {
   }
 
   window.addEventListener('storage', (event) => {
-    if (event.key !== SCORE_STORAGE_KEY) return;
+    if (event.key !== SCORE_STORAGE_KEY && event.key !== SIDES_STORAGE_KEY) return;
     scores = openScores(storage, () => new Date());
-    view = { ...view, leaderboard: scores.top() };
+    view = { ...view, leaderboard: scores.top(), today: scores.sidesToday() };
     paint();
   });
 
@@ -664,6 +687,12 @@ function drawIdle(ctx, view, now, reducedMotion) {
   ctx.fillStyle = '#a9bdc4';
   ctx.font = '600 32px system-ui, sans-serif';
   ctx.fillText('Can you find them in the dark?', 76, 372);
+  const blindSpot = blindSpotLine(view.today);
+  if (blindSpot) {
+    ctx.fillStyle = '#70e3f0';
+    ctx.font = '650 20px system-ui, sans-serif';
+    ctx.fillText(blindSpot, 76, 420, 580);
+  }
   ctx.fillStyle = '#70e3f0';
   ctx.font = '800 21px system-ui, sans-serif';
   ctx.fillText("TODAY'S TOP TEN", 690, 100);

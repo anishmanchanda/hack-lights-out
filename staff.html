@@ -22,6 +22,8 @@
       #volume-value { display: inline-block; min-width: 3.5rem; margin-left: 0.5rem; }
       #scores { padding-left: 2rem; }
       #scores li { padding-left: 0.25rem; }
+      table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+      th, td { padding: 0.45rem 0.35rem; border-bottom: 1px solid #344550; text-align: left; }
       #status { min-height: 1.5em; color: #9de8ef; }
     </style>
   </head>
@@ -47,6 +49,15 @@
           <button id="check-left" type="button">Check left ear</button>
           <button id="check-right" type="button">Check right ear</button>
         </div>
+      </section>
+      <section aria-labelledby="directions-heading">
+        <h2 id="directions-heading">Today’s direction totals</h2>
+        <table id="side-totals" aria-label="Today's totals by direction">
+          <thead>
+            <tr><th scope="col">Direction</th><th scope="col">Came</th><th scope="col">Stopped</th><th scope="col">Stopped %</th><th scope="col">Players</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
       </section>
       <section aria-labelledby="scores-heading">
         <h2 id="scores-heading">Today’s scores</h2>

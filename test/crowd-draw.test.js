@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { draw, next } from '../src/crowd.js';
+import { blindSpotLine, draw, next } from '../src/crowd.js';
 
 function fakeContext(width = 1280, height = 720) {
   const calls = [];
@@ -80,6 +80,34 @@ test('idle text for ten entries stays above the figure and inside the canvas', (
     assert.ok(y >= 0 && y <= 720, `${text} y=${y} is outside the canvas`);
     assert.ok(y <= 682, `${text} y=${y} is below the figure's top edge`);
   }
+});
+
+test('today blind spot appears at five players with the lowest stop rate and rounded percentage', () => {
+  const today = {
+    players: 5,
+    came: [8, 8, 8],
+    stopped: [6, 5, 7],
+  };
+  const line = "Today's blind spot: AHEAD. 38% got past 5 players.";
+  assert.equal(blindSpotLine({ ...today, players: 4 }), null);
+  assert.equal(blindSpotLine(today), line);
+
+  const { context, calls } = fakeContext();
+  draw(context, { ...screens[0][1], today }, 500, drawState);
+  assert.ok(calls.some(([name, text]) => name === 'fillText' && text === line));
+
+  const underThreshold = fakeContext();
+  draw(underThreshold.context, { ...screens[0][1], today: { ...today, players: 4 } }, 500, drawState);
+  assert.equal(underThreshold.calls.some(([name, text]) => name === 'fillText' && text === line), false);
+});
+
+test('daily totals from a result stay visible after the crowd returns to idle', () => {
+  const today = { players: 5, came: [8, 8, 8], stopped: [6, 5, 7] };
+  const result = next(screens[0][1], { type: 'result', hits: 0, today });
+  const idle = next(result, { type: 'phase', phase: 'idle' });
+
+  assert.deepEqual(result.today, today);
+  assert.deepEqual(idle.today, today);
 });
 
 test('result sentence and side cards fit without overlapping at booth display sizes', () => {
