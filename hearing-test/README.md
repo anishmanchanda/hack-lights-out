@@ -1,0 +1,1 @@
+This page tests one thing: can people hear which side footsteps come from? It was written by Claude on 30 December 2026, before the game was built with JetBrains Junie, and it isn't part of the game. It saves nothing and sends nothing. The person copies their own result.

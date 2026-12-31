@@ -1,0 +1,17 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width"><title>Hearing test</title>
+<style>body{font:20px system-ui;background:#101319;color:#eee;max-width:760px;margin:40px auto;padding:0 16px}button{font:600 20px system-ui;padding:18px 10px;margin:6px 0;border-radius:10px;border:0;background:#4b7bec;color:#fff;cursor:pointer}#d{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}#d button{background:#2b3344}button:disabled{opacity:.4}pre{white-space:pre-wrap;background:#1b2029;padding:12px}</style>
+<h1>Where are the footsteps?</h1><p>Wear headphones, left on left. Three examples first, then 24 in quiet and 24 with crowd noise. About 3 minutes. Just guess if unsure.</p>
+<p><label>Initials or a letter <input id=n maxlength=12 style="font:20px system-ui;width:8em"></label></p><button id=go>Start</button><h2 id=m aria-live=polite></h2><div id=d></div><pre id=o hidden></pre>
+<script src=sound.js></script><script>
+const L=['Left','Ahead','Right'],D3=[-60,0,60],$=i=>document.getElementById(i);let ctx,ans;
+L.forEach((t,i)=>{const b=document.createElement('button');b.textContent=t;b.disabled=true;b.onclick=()=>ans&&ans(i);$('d').append(b)});
+const on=v=>[...$('d').children].forEach(b=>b.disabled=!v),wait=ms=>new Promise(r=>setTimeout(r,ms));
+$('go').onclick=async()=>{$('go').disabled=true;ctx=new AudioContext();const seed=Date.now()%1e9,r=rng(seed),out={who:$('n').value||'?',seed,quiet:[],noisy:[]};
+  for(const i of[0,1,2]){$('m').textContent='Example: '+L[i].toLowerCase();play(ctx,D3[i],r,.8,ctx.currentTime+.4);await wait(2300)}
+  for(const part of['quiet','noisy']){$('m').textContent=part=='quiet'?'Now you: quiet':'Now with crowd noise';await wait(1500);
+    let n;if(part=='noisy'){n=ctx.createBufferSource();n.buffer=crowd(ctx,r,12,STEP_RMS*.8);n.loop=true;n.connect(ctx.destination);n.start();await wait(800)}
+    const q=[0,1,2].flatMap(x=>Array(8).fill(x));for(let i=23;i>0;i--){const j=Math.floor(r()*(i+1));[q[i],q[j]]=[q[j],q[i]]}
+    for(let k=0;k<24;k++){$('m').textContent=`${part}: ${k+1} of 24`;const t0=ctx.currentTime;play(ctx,D3[q[k]],r,.5+r()*.6,t0+.1);on(true);const a=await new Promise(z=>ans=z);ans=null;on(false);out[part].push([q[k],a,+(ctx.currentTime-t0).toFixed(2)]);await wait(450)}
+    if(n)n.stop()}
+  const pc=p=>Math.round(out[p].filter(x=>x[0]==x[1]).length/24*100);$('m').textContent=`Done. Quiet ${pc('quiet')}%, noisy ${pc('noisy')}%. Copy the text below.`;$('o').hidden=false;$('o').textContent=JSON.stringify(out)}
+</script>
